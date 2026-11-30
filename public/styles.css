@@ -2891,3 +2891,39 @@
       .fd-sec { grid-template-columns: 1fr; gap: 6px; }
       .fd-head { display: flex; align-items: center; gap: 8px; padding-top: 0; }
     }
+
+    /* ── Decks: Cards | List switch and the EDHREC-style list ── */
+    .view-switch { display: inline-flex; border: 1px solid var(--c-line-r31-29-25-0-1); border-radius: 8px; overflow: hidden; background: var(--c-bg-fffefa); flex: none; }
+    .view-switch button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 6px 10px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--c-text-6d685f); cursor: pointer; }
+    .view-switch button + button { border-left: 1px solid var(--c-line-r31-29-25-0-1); }
+    .view-switch button:hover { color: var(--c-text-181715); }
+    .view-switch button[aria-pressed="true"] { background: var(--c-bg-1a1a1a); color: #fff; }
+    .view-switch svg { width: 14px; height: 14px; }
+    #saved-grid.list-mode { display: block; }
+    .deck-list { columns: 250px; column-gap: 18px; margin: 4px 0 18px; }
+    .dl-group { break-inside: avoid; margin: 0 0 16px; }
+    .dl-group h3 { margin: 0 0 6px; display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; color: var(--c-text-181715); }
+    .dl-group h3 span { font-weight: 500; color: var(--c-text-9e9b92); font-variant-numeric: tabular-nums; }
+    .dl-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 34px; gap: 8px; align-items: center; padding: 6px 8px; margin-bottom: 3px; border-radius: 7px; background: var(--c-bg-f2efe8); font-size: 13px; cursor: pointer; }
+    .dl-row:hover, .dl-row:focus-visible { background: var(--c-bg-eceae2); }
+    .dl-row:focus-visible { outline: 2px solid #1F6FEB; outline-offset: 1px; }
+    .dl-q { font-weight: 700; color: var(--c-text-6d685f); text-align: right; font-variant-numeric: tabular-nums; }
+    .dl-n { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--c-text-181715); font-weight: 550; }
+    .dl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dl-own { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #22A35A; }
+    .dl-mark { flex: none; display: inline-flex; color: var(--c-text-9e9b92); }
+    .dl-mark.crown { color: var(--c-text-c79a2e); }
+    .dl-mark svg { width: 13px; height: 13px; }
+    .dl-pct { font-size: 11px; font-weight: 600; color: var(--c-text-9e9b92); text-align: right; font-variant-numeric: tabular-nums; }
+    .dl-pct.hi { color: var(--c-text-1f6feb); }
+    .card-hover-preview { position: fixed; z-index: 490; width: 240px; display: grid; gap: 6px; pointer-events: none; }
+    .card-hover-preview[hidden] { display: none; }
+    .card-hover-preview img { width: 100%; aspect-ratio: 63 / 88; border-radius: 12px; background: var(--c-bg-e8e8e6); box-shadow: 0 22px 48px -16px rgba(0,0,0,0.55); }
+    .card-hover-preview .chp-cap { padding: 6px 9px; border-radius: 8px; background: var(--c-bg-181715); color: #FFFEFA; font-size: 11.5px; font-weight: 600; }
+    .card-hover-preview .chp-cap[hidden] { display: none; }
+    .card-hover-preview .chp-cap span { opacity: 0.7; font-weight: 500; }
+    @media (hover: none) { .card-hover-preview { display: none !important; } }
+    @media (max-width: 600px) {
+      .view-switch button span { display: none; }
+      .dl-row { grid-template-columns: 16px minmax(0, 1fr) auto 30px; }
+    }

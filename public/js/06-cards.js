@@ -915,6 +915,14 @@
         if (!(filtersOnly && refreshDeckCurve())) renderDeckAnalysis(deck, wholeDeck); // whole deck minus Maybeboard, not the filtered view
       }
 
+      hideCardPreview();
+      syncDeckViewSwitch();
+      savedGrid.classList.toggle("list-mode", deckView === "list");
+      if (deckView === "list") {
+        renderDeckList(mainVisible, maybeVisible.length && !maybeListShown() ? maybeVisible : [], deck, commanderId, isRealDeck);
+        renderMaybeList();
+        return;
+      }
       savedGrid.innerHTML = "";
       // Divider counts are quantity-weighted (basics ×N) so they match the deck totals.
       const qtySum = (list) => list.reduce((n, c) => n + cardQty(state.activeFolder, c.id), 0);
@@ -933,6 +941,103 @@
       scheduleTiltInit(savedGrid);
       renderMaybeList();
     }
+
+    // ── Deck list view (EDHREC-style) ─────────────────────────────────
+    // Cards | List switch on the Decks toolbar. List groups the cards by type into flowing
+    // columns; each row shows qty, name, mana cost and how many EDHREC decks for the
+    // commander play the card. Hovering a row shows the card beside the cursor.
+    // var + hoisted helpers: renderSavedCards can run before this line during start-up.
+    var deckView = (() => { try { return localStorage.getItem("deck_view") === "list" ? "list" : "cards"; } catch { return "cards"; } })();
+    var deckListCards = new Map(); // id → card for the rows on screen
+    var deckListEdhrec = null; // name key → EDHREC entry for the rows on screen
+    function syncDeckViewSwitch() {
+      document.querySelectorAll("#saved-view-switch [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === deckView)));
+    }
+    function deckEdhrecMap(deck, commander) {
+      if (!deck || !commander) return null;
+      const entry = ensureEdhrecLoaded(commander.name, deck.id); // repaints the list once it resolves
+      if (entry.status !== "ready") return null;
+      if (!entry.byName) entry.byName = new Map((entry.data.cards || []).map((c) => [edhrecNameKey(c.name), c]));
+      return entry.byName;
+    }
+    function edhrecStats(card) {
+      const e = deckListEdhrec?.get(edhrecNameKey(card.name));
+      return e ? { inc: Math.round((e.inclusion || 0) * 100), syn: Math.round((e.synergy || 0) * 100) } : null;
+    }
+    const fmtSyn = (n) => (n >= 0 ? `+${n}%` : `${n}%`);
+
+    function renderDeckList(main, maybe, deck, commanderId, isRealDeck) {
+      const folderId = state.activeFolder;
+      const commander = commanderId ? getFolderCards(folderId).find((c) => c.id === commanderId) : null;
+      deckListEdhrec = deckEdhrecMap(deck, commander);
+      deckListCards = new Map([...main, ...maybe].map((c) => [c.id, c]));
+      const qty = (c) => cardQty(folderId, c.id);
+      const row = (c) => {
+        const st = edhrecStats(c);
+        const pinned = deck && isPinned(deck.id, c.id);
+        const owned = ownedQty(collectionIndex, c) > 0;
+        return `<div class="dl-row" tabindex="0" role="button" data-id="${c.id}" aria-label="${escAttr(c.name)}">
+          <span class="dl-q">${qty(c)}</span>
+          <span class="dl-n">${c.id === commanderId ? `<span class="dl-mark crown" aria-hidden="true">${ICON_CROWN}</span>` : ""}<span class="dl-name">${esc(c.name)}</span>${owned ? `<span class="dl-own" title="Owned"></span>` : ""}${pinned ? `<span class="dl-mark" title="Pinned">${ICON_PIN}</span>` : ""}</span>
+          ${costPipsHtml(c.mana_cost || c.card_faces?.[0]?.mana_cost)}
+          <span class="dl-pct${st && st.inc >= 50 ? " hi" : ""}"${st ? ` title="In ${st.inc}% of EDHREC decks for ${escAttr(commander.name)} · synergy ${fmtSyn(st.syn)}"` : ""}>${st ? `${st.inc}%` : ""}</span>
+        </div>`;
+      };
+      const groupsHtml = (cards, withCommander) => {
+        const groups = [];
+        const rest = cards.filter((c) => !(withCommander && c.id === commanderId));
+        if (withCommander && cards.some((c) => c.id === commanderId)) groups.push(["Commander", cards.filter((c) => c.id === commanderId)]);
+        MB_TYPES.forEach(([t]) => groups.push([t, rest.filter((c) => mbTypeOf(c) === t)]));
+        groups.push(["Other", rest.filter((c) => mbTypeOf(c) === "Other")]);
+        return `<div class="deck-list">${groups.filter(([, l]) => l.length).map(([label, l]) =>
+          `<section class="dl-group"><h3>${label} <span>(${l.reduce((n, c) => n + qty(c), 0)})</span></h3>${l.map(row).join("")}</section>`).join("")}</div>`;
+      };
+      const total = (l) => l.reduce((n, c) => n + qty(c), 0);
+      savedGrid.innerHTML = (isRealDeck && main.length ? `<div class="deck-section-divider">Main deck · ${total(main)}</div>` : "")
+        + (main.length ? groupsHtml(main, true) : "")
+        + (maybe.length ? `<div class="deck-section-divider">Maybeboard · ${total(maybe)}</div>${groupsHtml(maybe, false)}` : "");
+    }
+
+    // One floating preview, shared by every row. Desktop only (CSS hides it without hover).
+    var cardPreviewEl = null;
+    function cardPreview() {
+      if (!cardPreviewEl) {
+        cardPreviewEl = document.createElement("div");
+        cardPreviewEl.className = "card-hover-preview";
+        cardPreviewEl.hidden = true;
+        cardPreviewEl.setAttribute("aria-hidden", "true");
+        cardPreviewEl.innerHTML = `<img alt=""><div class="chp-cap"></div>`;
+        document.body.appendChild(cardPreviewEl);
+      }
+      return cardPreviewEl;
+    }
+    function hideCardPreview() { if (cardPreviewEl) cardPreviewEl.hidden = true; }
+    function showCardPreview(card, x, y) {
+      const el = cardPreview();
+      const img = el.querySelector("img");
+      const src = getCardImage(card);
+      if (img.getAttribute("src") !== src) img.src = src;
+      const st = edhrecStats(card);
+      const cap = el.querySelector(".chp-cap");
+      cap.hidden = !st;
+      if (st) cap.innerHTML = `${st.inc}% of decks <span>· ${fmtSyn(st.syn)} synergy</span>`;
+      el.hidden = false;
+      const w = el.offsetWidth || 240, h = el.offsetHeight || 360;
+      const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+      let left = x + 20;
+      if (left + w > vw - 8) left = x - w - 20;
+      el.style.left = Math.max(8, left) + "px";
+      el.style.top = Math.max(8, Math.min(y - h / 3, vh - h - 8)) + "px";
+    }
+    const rowCard = (e) => { const r = e.target.closest?.(".dl-row"); return r ? [r, deckListCards.get(r.dataset.id)] : [null, null]; };
+    savedGrid.addEventListener("mousemove", (e) => { const [, card] = rowCard(e); if (card) showCardPreview(card, e.clientX, e.clientY); else hideCardPreview(); });
+    savedGrid.addEventListener("mouseleave", hideCardPreview);
+    savedGrid.addEventListener("focusin", (e) => { const [r, card] = rowCard(e); if (card && r.matches(":focus-visible")) { const b = r.getBoundingClientRect(); showCardPreview(card, b.right, b.top + 12); } });
+    savedGrid.addEventListener("focusout", hideCardPreview);
+    savedGrid.addEventListener("click", (e) => { const [, card] = rowCard(e); if (card) { hideCardPreview(); showDetail(card); } });
+    savedGrid.addEventListener("keydown", (e) => { if (e.key !== "Enter" && e.key !== " ") return; const [, card] = rowCard(e); if (card) { e.preventDefault(); hideCardPreview(); showDetail(card); } });
+    savedGrid.addEventListener("contextmenu", (e) => { const [, card] = rowCard(e); if (card) { e.preventDefault(); e.stopPropagation(); hideCardPreview(); openCardContextMenu(card, e.clientX, e.clientY); } });
+    window.addEventListener("scroll", hideCardPreview, { passive: true });
 
     // Builds and appends one card tile to #saved-grid. Shared by the main-deck and
     // Maybeboard sections — `isMaybeCard` only changes styling and the badge.

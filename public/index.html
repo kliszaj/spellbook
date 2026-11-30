@@ -218,6 +218,10 @@
             </select>
             <button class="sort-dir-btn" id="saved-sort-dir" data-dir="asc" title="Ascending" aria-label="Ascending"></button>
             <button class="export-btn filters-btn" id="saved-filters-btn" type="button" aria-expanded="false" aria-controls="saved-drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M7 12h10M10 18h4"/></svg><span>Filters</span><span class="filters-count" id="saved-filters-count" hidden></span></button>
+            <span class="view-switch" id="saved-view-switch" role="group" aria-label="Deck view">
+              <button type="button" data-view="cards" aria-pressed="true" title="Card images"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="9" rx="1"/><rect x="3" y="15" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/></svg><span>Cards</span></button>
+              <button type="button" data-view="list" aria-pressed="false" title="List by type, like EDHREC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>List</span></button>
+            </span>
             <div class="filter-pills" id="saved-pills"></div>
             <div class="deck-io">
               <span class="view-showing" id="deck-showing"></span>

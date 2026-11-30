@@ -21,6 +21,11 @@
 
     buildColorPicker($("#deck-colors"), deckColorFilter, () => renderSavedCards({ filtersOnly: true }), { colorless: true });
     wireFiltersButton($("#saved-filters-btn"), savedDrawer);
+    document.querySelectorAll("#saved-view-switch [data-view]").forEach((b) => b.addEventListener("click", () => {
+      deckView = b.dataset.view;
+      lsSet("deck_view", deckView);
+      renderSavedCards({ filtersOnly: true });
+    }));
 
     const gameplanModal = $("#gameplan-modal");
     function updateGameplanCount() {

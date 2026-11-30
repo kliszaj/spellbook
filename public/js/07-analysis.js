@@ -1707,6 +1707,8 @@
           const waiters = entry.waiters;
           entry.waiters = new Set();
           waiters.forEach((waitFolderId) => rerenderDeckAnalysisIfActive(waitFolderId));
+          // The deck list view shows EDHREC inclusion % per row.
+          if (deckView === "list" && state.activeTab === "saved" && waiters.has(state.activeFolder)) renderSavedCards({ filtersOnly: true });
         });
       return entry;
     }
