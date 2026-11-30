@@ -518,8 +518,7 @@
     document.addEventListener("click", (e) => {
       if (!state.detailCard) return;
       if (e.target.closest(".card-item, .detail-panel, .save-popover, .context-menu, .modal-overlay, button, input, select, textarea, label, a, summary")) return;
-      state.detailCard = null;
-      $("#detail-panel").classList.add("empty");
+      closeDetail();
     });
 
     // Reflect save state everywhere after a membership change.

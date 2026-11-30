@@ -804,6 +804,7 @@
       detailCombosBtn.style.display = cardShowsCombos(card) ? "" : "none";
       detailEdhrecBtn.style.display = cardShowsCombos(card) ? "" : "none";
       $("#detail-panel").classList.remove("empty");
+      setDetailOpen(true);
     }
 
     // Only legendary creatures can be a deck's commander.

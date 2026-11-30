@@ -753,15 +753,12 @@
 
     // filtersOnly: only the view filters changed (text, type/color/MV chips) — the deck
     // itself didn't, so the analysis stays and only its mana curve is repainted.
-    // ── Maybeboard list (Focus panel, pop-out window, or the phone sheet) ──
+    // ── Maybe list ──
     const MB_TYPES = [["Creature", "Creatures"], ["Planeswalker", "Planeswalkers"], ["Battle", "Battles"], ["Instant", "Instants"], ["Sorcery", "Sorceries"], ["Artifact", "Artifacts"], ["Enchantment", "Enchantments"], ["Land", "Lands"]];
     // var + hoisted helpers: renderSavedCards can run before this line during start-up.
     function isPhoneNow() { return window.matchMedia("(max-width: 760px)").matches; }
-    var mbUi = (() => {
-      const d = { order: "card", split: 0.58, popped: false, x: null, y: null, w: 300, hgt: 420 };
-      try { return { ...d, ...JSON.parse(localStorage.getItem("mb_ui") || "{}") }; } catch { return d; }
-    })();
-    const saveMbUi = () => lsSet("mb_ui", JSON.stringify(mbUi));
+    // Which part of the deck the grid shows: the main deck or its Maybe list.
+    var deckSection = "main";
     var mbDrag = null; // { id, from: "deck" | "maybe" } while a card is dragged
     function mbTypeOf(card) {
       const tl = (card.type_line || card.card_faces?.[0]?.type_line || "").split("//")[0];
@@ -771,66 +768,11 @@
       const syms = (cost || "").split("//")[0].match(/\{[^}]+\}/g) || [];
       return `<span class="mc">${syms.map((s) => { const v = s.slice(1, -1).toUpperCase(); const k = /^[WUBRG]$/.test(v) ? v : (/^\d+$|^X$/.test(v) ? "N" : "H"); return `<i class="mc-${k}">${esc(v.replace("/", ""))}</i>`; }).join("")}</span>`;
     }
-    // Is the list visible somewhere, so the grid can drop its Maybeboard section?
-    function maybeListShown() {
-      if (!mbUi) return false;
-      if (isPhoneNow()) return true; // the deck bar's Maybe chip opens it as a sheet
-      return mbUi.popped || !appShell.classList.contains("detail-collapsed");
-    }
     function maybeCards(deck) { return deck ? getFolderCards(deck.id).filter((c) => isMaybe(deck.id, c.id)) : []; }
-    function renderMaybeList() {
-      if (!mbUi) return;
-      updateFocusStack();
-      const list = $("#mb-list");
-      const deck = activeDeck();
-      if (!list) return;
-      const cards = maybeCards(deck);
-      $("#mb-count").textContent = cards.length;
-      const total = cards.reduce((n, c) => n + (parseFloat(c.prices?.eur || c.prices?.usd || 0) || 0) * cardQty(deck.id, c.id), 0);
-      $("#mb-total").textContent = cards.length ? `€${total.toFixed(2)}` : "";
-      if (!cards.length) {
-        list.innerHTML = `<div class="mb-empty">${isPhoneNow() ? "Swipe a card left to move it here." : "Drag cards here to cut them from the deck."}<br><span>They stay in the deck's list, outside the 100.</span></div>`;
-        return;
-      }
-      const groups = MB_TYPES.map(([t, label]) => [label, cards.filter((c) => mbTypeOf(c) === t)]);
-      groups.push(["Other", cards.filter((c) => mbTypeOf(c) === "Other")]);
-      const sel = state.detailCard?.id;
-      list.innerHTML = groups.filter(([, l]) => l.length).map(([label, l]) => `
-        <div class="mb-group"><h4><span>${label}</span><span>${l.length}</span></h4>
-        ${l.sort((a, b) => (a.cmc || 0) - (b.cmc || 0) || a.name.localeCompare(b.name)).map((c) => `<div class="mb-row${c.id === sel ? " sel" : ""}" data-mb-id="${c.id}" draggable="${!isPhoneNow()}" tabindex="0" role="button" aria-label="Show ${escAttr(c.name)}">
-          <span class="mb-nm">${esc(c.name)}</span>${costPipsHtml(c.mana_cost || c.card_faces?.[0]?.mana_cost)}<span class="mb-pr">${esc(getPrice(c) || "")}</span>
-          <span class="mb-acts"><button type="button" data-mb-act="back" title="Back to the deck" aria-label="Move ${escAttr(c.name)} back to the deck">${icon("arrow-up")}</button><button type="button" data-mb-act="remove" title="Remove from the deck" aria-label="Remove ${escAttr(c.name)} from the deck">${icon("x")}</button></span>
-        </div>`).join("")}</div>`).join("");
-    }
-    // Lay out the Focus panel: card only, or card + maybeboard stacked in the chosen order and split.
-    function updateFocusStack() {
-      const panel = $("#detail-panel");
-      if (!panel || !mbUi) return;
-      const deck = activeDeck();
-      const onDecks = state.activeTab === "saved" && Boolean(deck);
-      const stacked = onDecks && !isPhoneNow() && !mbUi.popped && !appShell.classList.contains("detail-collapsed");
-      panel.classList.toggle("stacked", stacked);
-      panel.classList.toggle("mb-first", mbUi.order === "maybe");
-      const cardShare = mbUi.order === "card" ? mbUi.split : 1 - mbUi.split;
-      panel.style.setProperty("--card-flex", String(cardShare));
-      panel.style.setProperty("--mb-flex", String(1 - cardShare));
-      const float = $("#mb-float"), pane = $("#mb-pane");
-      const showFloat = onDecks && !isPhoneNow() && mbUi.popped;
-      if (showFloat && pane.parentNode !== $("#mb-float-body")) $("#mb-float-body").appendChild(pane);
-      if (!showFloat && pane.parentNode === $("#mb-float-body")) panel.appendChild(pane);
-      float.hidden = !showFloat;
-      if (showFloat) {
-        const w = Math.min(Math.max(240, mbUi.w), innerWidth - 16), hh = Math.min(Math.max(200, mbUi.hgt), innerHeight - 16);
-        float.style.width = w + "px"; float.style.height = hh + "px";
-        float.style.left = Math.max(8, Math.min(innerWidth - w - 8, mbUi.x ?? innerWidth - w - 380)) + "px";
-        float.style.top = Math.max(8, Math.min(innerHeight - 60, mbUi.y ?? 120)) + "px";
-      }
-      $("#mb-pop").hidden = mbUi.popped;
-      $("#mb-swap").hidden = mbUi.popped;
-    }
     function maybeMove(card, toMaybe, { toast = true } = {}) {
       const deck = activeDeck();
       if (!deck) return;
+      if (toMaybe && deck.commanderId === card.id) { showToast("The commander stays in the main deck."); return; }
       setMaybe(deck.id, card.id, toMaybe);
       renderSavedCards();
       if (toast) showToast(toMaybe ? `Moved ${card.name} to Maybe` : `${card.name} is back in the deck`, { actionLabel: "Undo", ms: 5000, onAction: () => maybeMove(card, !toMaybe, { toast: false }) });
@@ -917,10 +859,19 @@
 
       hideCardPreview();
       syncDeckViewSwitch();
+      // Main · Maybe: the Maybe list is its own view of the deck, not a second panel.
+      const maybeAll = isRealDeck ? getFolderCards(state.activeFolder).filter((c) => isMaybe(state.activeFolder, c.id)) : [];
+      if (!isRealDeck) deckSection = "main";
+      syncDeckSectionSwitch(isRealDeck, getFolderCards(state.activeFolder).length - maybeAll.length, maybeAll.length);
+      const showMaybe = deckSection === "maybe";
+      const sectionCards = showMaybe ? maybeVisible : mainVisible;
       savedGrid.classList.toggle("list-mode", deckView === "list");
+      if (showMaybe && !maybeVisible.length) {
+        savedGrid.innerHTML = `<div class="maybe-empty">${maybeAll.length ? "No Maybe cards match these filters." : `Nothing in Maybe yet. ${isPhoneNow() ? "Swipe a card left" : "Drag a card onto <b>Maybe</b> above, or right-click it"} to set it aside. Maybe cards stay with the deck but outside the 100.`}</div>`;
+        return;
+      }
       if (deckView === "list") {
-        renderDeckList(mainVisible, maybeVisible.length && !maybeListShown() ? maybeVisible : [], deck, commanderId, isRealDeck);
-        renderMaybeList();
+        renderDeckList(showMaybe ? [] : mainVisible, showMaybe ? maybeVisible : [], deck, commanderId, isRealDeck);
         return;
       }
       savedGrid.innerHTML = "";
@@ -932,14 +883,9 @@
         divider.textContent = label;
         savedGrid.appendChild(divider);
       };
-      if (isRealDeck && mainVisible.length) addDivider(`Main deck · ${qtySum(mainVisible)}`);
-      mainVisible.forEach((card) => renderCardTile(card, deck, commanderId, false));
-      if (maybeVisible.length && !maybeListShown()) {
-        addDivider(`Maybe · ${qtySum(maybeVisible)}`);
-        maybeVisible.forEach((card) => renderCardTile(card, deck, commanderId, true));
-      }
+      if (isRealDeck && sectionCards.length) addDivider(`${showMaybe ? "Maybe" : "Main deck"} · ${qtySum(sectionCards)}`);
+      sectionCards.forEach((card) => renderCardTile(card, deck, commanderId, showMaybe));
       scheduleTiltInit(savedGrid);
-      renderMaybeList();
     }
 
     // ── Deck list view (EDHREC-style) ─────────────────────────────────
@@ -950,6 +896,14 @@
     var deckView = (() => { try { return localStorage.getItem("deck_view") === "list" ? "list" : "cards"; } catch { return "cards"; } })();
     var deckListCards = new Map(); // id → card for the rows on screen
     var deckListEdhrec = null; // name key → EDHREC entry for the rows on screen
+    function syncDeckSectionSwitch(isRealDeck, mainCount, maybeCount) {
+      const sw = $("#saved-section-switch");
+      if (!sw) return;
+      sw.hidden = !isRealDeck;
+      sw.querySelector('[data-section="main"] b').textContent = mainCount;
+      sw.querySelector('[data-section="maybe"] b').textContent = maybeCount;
+      sw.querySelectorAll("[data-section]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.section === deckSection)));
+    }
     function syncDeckViewSwitch() {
       document.querySelectorAll("#saved-view-switch [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === deckView)));
     }
@@ -995,7 +949,7 @@
       const total = (l) => l.reduce((n, c) => n + qty(c), 0);
       savedGrid.innerHTML = (isRealDeck && main.length ? `<div class="deck-section-divider">Main deck · ${total(main)}</div>` : "")
         + (main.length ? groupsHtml(main, true) : "")
-        + (maybe.length ? `<div class="deck-section-divider">Maybe · ${total(maybe)}</div>${groupsHtml(maybe, false)}` : "");
+        + (maybe.length ? `${isRealDeck ? `<div class="deck-section-divider">Maybe · ${total(maybe)}</div>` : ""}${groupsHtml(maybe, false)}` : "");
     }
 
     // One floating preview, shared by every row. Desktop only (CSS hides it without hover).

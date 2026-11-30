@@ -89,10 +89,7 @@
     <div class="gf-sheet-scrim" id="gf-sheet-scrim" hidden></div>
     <div class="gf-sheet" id="gf-sheet" hidden><span class="gf-grab"></span><div id="gf-sheet-card"></div><div class="gf-sheet-acts"><button class="gf-btn ghost" type="button" id="gf-sheet-close">Keep in hand</button><button class="gf-btn" type="button" id="gf-sheet-play">Play</button></div></div>
   </div>
-  <div class="mb-float" id="mb-float" hidden role="dialog" aria-label="Maybe window">
-    <div class="mb-float-h" id="mb-float-h"><span>Maybe</span><button class="mb-icon" type="button" id="mb-dock" title="Dock" aria-label="Dock the Maybe list"><i data-icon="panel-right"></i></button></div>
-    <div class="mb-float-body" id="mb-float-body"></div>
-  </div>
+
   <main>
     <div class="app-shell" id="app-shell">
       <aside class="side-menu search-mode" id="side-menu" aria-label="Spellbook navigation">
@@ -218,6 +215,10 @@
             </select>
             <button class="sort-dir-btn" id="saved-sort-dir" data-dir="asc" title="Ascending" aria-label="Ascending"></button>
             <button class="export-btn filters-btn" id="saved-filters-btn" type="button" aria-expanded="false" aria-controls="saved-drawer"><i data-icon="list-filter"></i><span>Filters</span><span class="filters-count" id="saved-filters-count" hidden></span></button>
+            <span class="section-switch" id="saved-section-switch" role="group" aria-label="Deck section" hidden>
+              <button type="button" data-section="main" aria-pressed="true" title="The cards in the deck">Main <b>0</b></button>
+              <button type="button" data-section="maybe" aria-pressed="false" title="Cards set aside, outside the 100. Drop a card here to move it.">Maybe <b>0</b></button>
+            </span>
             <span class="view-switch" id="saved-view-switch" role="group" aria-label="Deck view">
               <button type="button" data-view="cards" aria-pressed="true" title="Card images"><i data-icon="layout-grid"></i><span>Cards</span></button>
               <button type="button" data-view="list" aria-pressed="false" title="List by type, like EDHREC"><i data-icon="list"></i><span>List</span></button>
@@ -326,11 +327,7 @@
           <div class="detail-ghost" aria-hidden="true"><i data-icon="scan"></i></div>
           <strong>Click a card to inspect it</strong>
           <span>Price, rules text and what you own</span>
-          <ul class="detail-tips">
-            <li><i data-icon="ellipsis"></i>Right-click a card to pin, maybe, or mark owned</li>
-            <li><i>⇄</i>Cheaper swaps finds cards you own that could replace it</li>
-            <li><i>/</i>Press <kbd>/</kbd> to filter the cards</li>
-          </ul>
+
         </div>
         <div class="detail-content">
           <button type="button" class="detail-zoom" id="detail-zoom" title="Click to enlarge" aria-label="Enlarge card image"><img id="detail-img" src="" alt=""></button>
@@ -359,17 +356,7 @@
           </div>
         </div>
         </div>
-        <div class="focus-split" id="focus-split" role="separator" aria-orientation="horizontal" aria-label="Resize card and Maybe list" tabindex="0"><i></i></div>
-        <section class="mb-pane" id="mb-pane" aria-label="Maybe">
-          <div class="mb-head" id="mb-head" title="Drag onto the card to swap their order">
-            <span class="mb-grip" aria-hidden="true">⠿</span>
-            <span class="mb-title">Maybe <b id="mb-count">0</b></span>
-            <span class="mb-total" id="mb-total"></span>
-            <button class="mb-icon" type="button" id="mb-swap" title="Swap order" aria-label="Swap the card and Maybe list"><i data-icon="arrow-up-down"></i></button>
-            <button class="mb-icon" type="button" id="mb-pop" title="Pop out" aria-label="Pop out the Maybe list"><i data-icon="picture-in-picture-2"></i></button>
-          </div>
-          <div class="mb-list" id="mb-list"></div>
-        </section>
+
       </aside>
     </div>
   </main>

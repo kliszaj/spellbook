@@ -128,90 +128,30 @@
       });
     })();
 
-    // ── Maybeboard wiring ──
+    // ── Main · Maybe switch: click to switch, drop a dragged card to move it ──
     (() => {
-      const list = $("#mb-list"), pane = $("#mb-pane"), panel = $("#detail-panel");
+      const sw = $("#saved-section-switch");
+      if (!sw) return;
       const cardById = (id) => state.savedCards.find((c) => c.id === id);
-      list.addEventListener("click", (e) => {
-        const row = e.target.closest("[data-mb-id]");
-        if (!row) return;
-        const card = cardById(row.dataset.mbId);
-        if (!card) return;
-        const act = e.target.closest("[data-mb-act]")?.dataset.mbAct;
-        if (act === "back") return maybeMove(card, false);
-        if (act === "remove") {
-          const deck = activeDeck();
-          if (!deck) return;
-          setCardFolder(card, deck.id, false);
-          renderSavedCards();
-          showToast(`Removed ${card.name} from ${deck.name}`, { actionLabel: "Undo", ms: 5000, onAction: () => { setCardFolder(card, deck.id, true); setMaybe(deck.id, card.id, true); renderSavedCards(); } });
-          return;
-        }
-        showDetail(card);
-        list.querySelectorAll(".mb-row.sel").forEach((r) => r.classList.remove("sel"));
-        row.classList.add("sel");
+      sw.querySelectorAll("[data-section]").forEach((btn) => {
+        btn.addEventListener("click", () => { deckSection = btn.dataset.section; renderSavedCards({ filtersOnly: true }); });
+        const target = btn.dataset.section;
+        const accepts = () => mbDrag && (target === "maybe" ? mbDrag.from === "deck" : mbDrag.from === "maybe");
+        btn.addEventListener("dragover", (e) => { if (accepts()) { e.preventDefault(); btn.classList.add("drop-on"); } });
+        btn.addEventListener("dragleave", () => btn.classList.remove("drop-on"));
+        btn.addEventListener("drop", (e) => {
+          btn.classList.remove("drop-on");
+          sw.classList.remove("dragging"); // the dragged tile is re-rendered away, so its dragend never reaches the document
+          if (!accepts()) return;
+          e.preventDefault();
+          const card = cardById(mbDrag.id);
+          mbDrag = null;
+          if (card) maybeMove(card, target === "maybe");
+        });
       });
-      list.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-mb-id]")) { e.preventDefault(); e.target.click(); } });
-      // Drag: deck tiles onto the list (cut), list rows onto the deck grid (back).
-      list.addEventListener("dragstart", (e) => { const row = e.target.closest("[data-mb-id]"); if (!row) return; mbDrag = { id: row.dataset.mbId, from: "maybe" }; row.classList.add("dragging"); try { e.dataTransfer.setData("text/plain", row.textContent.trim()); e.dataTransfer.effectAllowed = "move"; } catch {} });
-      list.addEventListener("dragend", () => { mbDrag = null; list.querySelectorAll(".dragging").forEach((x) => x.classList.remove("dragging")); savedGrid.classList.remove("mb-drop"); });
-      const zone = (el, accepts, drop) => {
-        el.addEventListener("dragover", (e) => { if (mbDrag && accepts()) { e.preventDefault(); el.classList.add("mb-drop"); } });
-        el.addEventListener("dragleave", (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove("mb-drop"); });
-        el.addEventListener("drop", (e) => { if (!mbDrag || !accepts()) return; e.preventDefault(); el.classList.remove("mb-drop"); const card = cardById(mbDrag.id); mbDrag = null; if (card) drop(card); });
-      };
-      zone(pane, () => mbDrag.from === "deck", (card) => maybeMove(card, true));
-      zone(savedGrid, () => mbDrag.from === "maybe", (card) => maybeMove(card, false));
-      // Swap order: button, or drag the maybeboard header over the card pane.
-      const swap = () => { mbUi.order = mbUi.order === "card" ? "maybe" : "card"; saveMbUi(); updateFocusStack(); };
-      $("#mb-swap").addEventListener("click", swap);
-      const head = $("#mb-head");
-      let hd = null;
-      head.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || mbUi.popped || e.button !== 0) return; hd = { y: e.clientY }; head.setPointerCapture(e.pointerId); pane.classList.add("lift"); });
-      head.addEventListener("pointermove", (e) => {
-        if (!hd) return;
-        const r = $("#focus-card-pane").getBoundingClientRect();
-        $("#focus-card-pane").classList.toggle("swap-target", e.clientY > r.top && e.clientY < r.bottom);
-      });
-      head.addEventListener("pointerup", () => {
-        if (!hd) return;
-        hd = null; pane.classList.remove("lift");
-        const t = $("#focus-card-pane");
-        if (t.classList.contains("swap-target")) { t.classList.remove("swap-target"); swap(); }
-      });
-      // Resize: drag the divider, or arrow keys on it.
-      const split = $("#focus-split");
-      let sd = null;
-      const setSplit = (clientY) => {
-        const r = panel.getBoundingClientRect();
-        const head = panel.querySelector(".detail-header").getBoundingClientRect();
-        const top = head.bottom, span = r.bottom - top - 14;
-        const firstShare = Math.max(0.15, Math.min(0.85, (clientY - top) / span));
-        mbUi.split = mbUi.order === "card" ? firstShare : 1 - firstShare;
-        updateFocusStack();
-      };
-      split.addEventListener("pointerdown", (e) => { sd = true; split.setPointerCapture(e.pointerId); split.classList.add("on"); });
-      split.addEventListener("pointermove", (e) => { if (sd) setSplit(e.clientY); });
-      split.addEventListener("pointerup", () => { if (!sd) return; sd = null; split.classList.remove("on"); saveMbUi(); });
-      split.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-        e.preventDefault();
-        const dir = (e.key === "ArrowUp" ? -0.05 : 0.05) * (mbUi.order === "card" ? 1 : -1);
-        mbUi.split = Math.max(0.15, Math.min(0.85, mbUi.split + dir));
-        saveMbUi(); updateFocusStack();
-      });
-      // Pop out / dock; the window moves by its title bar and resizes from its corner.
-      $("#mb-pop").addEventListener("click", () => { mbUi.popped = true; saveMbUi(); renderSavedCards(); });
-      $("#mb-dock").addEventListener("click", () => { mbUi.popped = false; saveMbUi(); renderSavedCards(); });
-      const float = $("#mb-float"), fh = $("#mb-float-h");
-      let fm = null;
-      fh.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; const r = float.getBoundingClientRect(); fm = { dx: e.clientX - r.left, dy: e.clientY - r.top }; fh.setPointerCapture(e.pointerId); });
-      fh.addEventListener("pointermove", (e) => { if (!fm) return; mbUi.x = e.clientX - fm.dx; mbUi.y = e.clientY - fm.dy; updateFocusStack(); });
-      fh.addEventListener("pointerup", () => { if (fm) { fm = null; saveMbUi(); } });
-      if ("ResizeObserver" in window) new ResizeObserver(() => { if (float.hidden) return; mbUi.w = float.offsetWidth; mbUi.hgt = float.offsetHeight; saveMbUi(); }).observe(float);
-      // Collapsing / expanding the Focus panel changes where the list lives.
-      new MutationObserver(() => { if (state.activeTab === "saved") renderSavedCards(); else updateFocusStack(); }).observe(appShell, { attributes: true, attributeFilter: ["class"] });
-      window.addEventListener("resize", () => updateFocusStack());
+      // While a card is dragged, the switch shows where it can go.
+      document.addEventListener("dragstart", () => { if (mbDrag) sw.classList.add("dragging"); });
+      document.addEventListener("dragend", () => sw.classList.remove("dragging"));
     })();
 
     // ═══ Phone layout (≤ 760px): bottom tabs, context switcher, sheets, long-press ═══
@@ -294,12 +234,12 @@
     // Picking a deck / binder / recent search (or an action) closes the sheet.
     sidePanel.addEventListener("click", (e) => {
       if (!isPhone()) return;
-      if (e.target.closest(".folder-edit, .renaming, .mb-pane")) return; // rename/delete and the maybeboard stay in the sheet
+      if (e.target.closest(".folder-edit, .renaming")) return; // rename/delete stay in the sheet
       if (e.target.closest(".folder-btn, [data-binder], .history-btn, .folder-add")) setTimeout(() => { closeSheets(); updateMobileCtx(); }, 0);
     });
     // Keep the label current as tabs, decks and binders change.
     const _setActiveTab = setActiveTab;
-    setActiveTab = function (tab) { closeSheets(); _setActiveTab(tab); updateMobileCtx(); updateFocusStack(); if (tab === "search") renderBuildTarget(); if (isPhone()) window.scrollTo(0, 0); };
+    setActiveTab = function (tab) { closeSheets(); _setActiveTab(tab); updateMobileCtx(); if (tab === "search") renderBuildTarget(); if (isPhone()) window.scrollTo(0, 0); };
     const _renderFolderRail = renderFolderRail;
     renderFolderRail = function () { _renderFolderRail(); updateMobileCtx(); };
     const _renderBinderRail = renderBinderRail;
@@ -341,16 +281,13 @@
       if (!e.target.closest(".context-menu")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
 
-    // Maybe chip → the maybeboard list in the bottom sheet (moved in while open, like the deck list).
-    function openMaybeSheet() {
-      returnSection();
-      const pane = $("#mb-pane");
-      borrowed = { sec: pane, parent: pane.parentNode, next: pane.nextSibling };
-      sidePanel.appendChild(pane);
-      renderMaybeList();
-      openSheet(sidePanel);
-    }
-    document.addEventListener("click", (e) => { if (e.target.closest(".dp-maybe")) openMaybeSheet(); });
+    // Maybe chip (phone deck bar) → the deck's Maybe view.
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".dp-maybe")) return;
+      deckSection = deckSection === "maybe" ? "main" : "maybe";
+      renderSavedCards({ filtersOnly: true });
+      $("#saved-sort-bar")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
 
     // Swipe a deck card: left = maybeboard (or back to the deck), right = pin / unpin.
     let sw = null, swipeFired = false;
@@ -417,6 +354,7 @@
       } else {
         closeSheets();
         searchInput.setAttribute("placeholder", desktopPlaceholder);
+        if (!state.detailCard) appShell.classList.add("detail-collapsed");
       }
     }
     phoneMq.addEventListener?.("change", applyPhoneMode);

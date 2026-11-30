@@ -508,13 +508,27 @@
       togglePanel($(".side-menu"), "nav-collapsed", updateNavCollapseButton);
     });
 
-    detailCollapseBtn.addEventListener("click", () => togglePanel($(".detail-panel"), "detail-collapsed", () => {
-      const collapsed = appShell.classList.contains("detail-collapsed");
-      detailCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
-      detailCollapseBtn.title = collapsed ? "Show card panel" : "Hide card panel";
-      detailCollapseBtn.setAttribute("aria-label", detailCollapseBtn.title);
-      detailCollapseBtn.innerHTML = collapsed
-        ? icon("chevron-left")
-        : icon("chevron-right");
-    }));
+    // The card panel shows only while a card is selected (desktop; phones use a bottom sheet).
+    // Closing it (✕, Esc, or a click on empty space) clears the selection.
+    function setDetailOpen(open) {
+      if (isPhoneNow()) return;
+      appShell.classList.toggle("detail-collapsed", !open);
+    }
+    function closeDetail() {
+      state.detailCard = null;
+      $("#detail-panel").classList.add("empty");
+      setDetailOpen(false);
+    }
+    detailCollapseBtn.innerHTML = icon("x");
+    detailCollapseBtn.title = "Close (Esc)";
+    detailCollapseBtn.setAttribute("aria-label", "Close the card panel");
+    detailCollapseBtn.removeAttribute("aria-expanded");
+    detailCollapseBtn.addEventListener("click", closeDetail);
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || !state.detailCard || isPhoneNow() || e.defaultPrevented) return;
+      if (e.target.closest?.("input, textarea, select")) return;
+      if (document.querySelector(".modal-overlay.visible, .context-menu.visible, .save-popover.visible, .cmdk-scrim:not([hidden]), .af-scrim:not([hidden])")) return;
+      closeDetail();
+    });
+    if (!isPhoneNow()) appShell.classList.add("detail-collapsed");
 

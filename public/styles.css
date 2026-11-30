@@ -225,8 +225,9 @@
     }
 
     .app-shell.nav-collapsed { grid-template-columns: 48px minmax(0, 1fr) 340px; }
-    .app-shell.detail-collapsed { grid-template-columns: 340px minmax(0, 1fr) 48px; }
-    .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 48px minmax(0, 1fr) 48px; }
+    /* No card selected: the card panel is gone and the middle column takes its space. */
+    .app-shell.detail-collapsed { grid-template-columns: 340px minmax(0, 1fr); }
+    .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
 
     .side-menu,
     .detail-panel,
@@ -1190,10 +1191,7 @@
       color: var(--c-text-9e9b92);
     }
 
-    .app-shell.detail-collapsed .detail-panel {
-      padding: 8px;
-      overflow: hidden;
-    }
+    .app-shell.detail-collapsed .detail-panel { display: none; }
 
     .app-shell.detail-collapsed .detail-header {
       justify-content: center;
@@ -2546,10 +2544,7 @@
       .app-shell.nav-collapsed .side-menu {
         min-height: 46px;
       }
-      .app-shell.detail-collapsed .detail-panel {
-        display: block;
-        min-height: 46px;
-      }
+      .app-shell.detail-collapsed .detail-panel { display: none; }
       .detail-panel { grid-column: auto; }
       .folder-rail { flex-direction: row; flex-wrap: wrap; }
       .folder-rail .rail-label, .folder-rail .rail-divider { display: none; }
@@ -3009,3 +3004,16 @@
     .da-review-btn { background: var(--c-bg-fffefa); color: var(--c-text-181715); border-color: var(--c-line-r31-29-25-0-14); }
     .da-review-btn svg { color: #7C3AED; }
     .da-review-btn:hover:not(:disabled) { background: var(--c-bg-f2efe8); border-color: var(--c-line-r31-29-25-0-28); }
+
+    /* ── Main · Maybe switch on the Decks toolbar (also a drop target while dragging a card) ── */
+    .section-switch { display: inline-flex; border: 1px solid var(--c-line-r31-29-25-0-1); border-radius: 8px; overflow: hidden; background: var(--c-bg-fffefa); flex: none; }
+    .section-switch[hidden] { display: none; }
+    .section-switch button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 11px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--c-text-6d685f); cursor: pointer; transition: background 0.15s, box-shadow 0.15s; }
+    .section-switch button + button { border-left: 1px solid var(--c-line-r31-29-25-0-1); }
+    .section-switch button b { font-weight: 600; color: var(--c-text-9e9b92); font-variant-numeric: tabular-nums; }
+    .section-switch button:hover { color: var(--c-text-181715); }
+    .section-switch button[aria-pressed="true"] { background: var(--c-bg-1a1a1a); color: #fff; }
+    .section-switch button[aria-pressed="true"] b { color: inherit; opacity: 0.7; }
+    .section-switch.dragging button[aria-pressed="false"] { box-shadow: inset 0 0 0 2px #1F6FEB; background: var(--c-bg-e5efff); color: var(--c-text-1f6feb); }
+    .section-switch button.drop-on { background: #1F6FEB !important; color: #fff !important; }
+    .maybe-empty { grid-column: 1 / -1; padding: 36px 20px; border: 1.5px dashed var(--c-line-r31-29-25-0-16); border-radius: 14px; text-align: center; color: var(--c-text-807b72); font-size: 13.5px; line-height: 1.5; }
