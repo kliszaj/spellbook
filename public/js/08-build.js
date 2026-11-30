@@ -30,8 +30,11 @@
 
       const roleShort = short((k) => PATH_ROLE_KEYS.includes(k));
       const r0 = roleShort[0];
+      // Every short role, each with its own Find: the status card is the one "what next" list.
+      const roleItems = roleShort.map((i) => ({ label: i.label, have: fmtScoreNum(i.value), want: i.lo,
+        run: () => guidedSearch(deck, { role: i.key, label: i.label, want: i.lo, query: `${ROLE_SEARCH[i.key]} id<=${id}` }) }));
       steps.push(r0
-        ? { key: "roles", label: "Core roles", sub: `${roleShort.length} role${roleShort.length === 1 ? "" : "s"} short`, done: false,
+        ? { key: "roles", label: "Core roles", sub: `${roleShort.length} role${roleShort.length === 1 ? "" : "s"} short`, done: false, items: roleItems,
             title: `Add ${Math.ceil(r0.lo - r0.value)} ${r0.label.toLowerCase()}`, note: `You have ${fmtScoreNum(r0.value)} of ${r0.lo}.${roleShort.length > 1 ? ` Also short: ${roleShort.slice(1).map((i) => i.label.toLowerCase()).join(", ")}.` : ""}`,
             action: { label: `Find ${r0.label.toLowerCase()}`, run: () => guidedSearch(deck, { role: r0.key, label: r0.label, want: r0.lo, query: `${ROLE_SEARCH[r0.key]} id<=${id}` }) } }
         : { key: "roles", label: "Core roles", sub: "On target", done: true, title: "Core roles are covered", note: "Ramp, draw, removal, wipes and interaction are all at target." });
@@ -47,18 +50,21 @@
       const curve = items.find((i) => i.key === "curve");
       const landsHigh = items.find((i) => i.key === "lands" && i.status === "high");
       const m0 = manaShort[0];
-      let mana;
+      const manaItems = manaShort.map((i) => i.key === "lands"
+        ? { label: "Lands", have: s.lands, want: i.lo, run: () => guidedSearch(deck, { role: "lands", label: "Lands", want: i.lo, query: `t:land -t:basic id<=${id}` }) }
+        : { label: i.label, have: fmtScoreNum(i.value), want: i.lo, run: () => { const col = i.key.slice(7).toLowerCase(); guidedSearch(deck, { role: i.key, label: i.label, want: i.lo, query: `(t:land or otag:ramp) produces:${col} id<=${id}` }); } });
       if (m0 && m0.key === "lands") mana = { title: `Add ${Math.ceil(m0.lo - m0.value)} lands`, note: `You have ${s.lands}; aim for ${m0.lo}–${m0.hi}.`, action: { label: "Find lands", run: () => guidedSearch(deck, { role: "lands", label: "Lands", want: m0.lo, query: `t:land -t:basic id<=${id}` }) } };
       else if (m0) { const col = m0.key.slice(7).toLowerCase(); mana = { title: `More ${m0.label.toLowerCase()}`, note: `${fmtScoreNum(m0.value)} of ${m0.lo} needed.`, action: { label: `Find ${COLOR_FULL[col.toUpperCase()] || ""} sources`.replace("  ", " "), run: () => guidedSearch(deck, { role: m0.key, label: m0.label, want: m0.lo, query: `(t:land or otag:ramp) produces:${col} id<=${id}` }) } }; }
       else if (landsHigh) mana = { title: `Cut ${Math.ceil(landsHigh.value - landsHigh.hi)} lands`, note: `${s.lands} lands is above the ${landsHigh.hi} target.` };
       else if (curve && curve.status === "high") mana = { title: "Lower your curve", note: `Average MV ${s.avgMv.toFixed(1)}; aim for ${curve.hi} or less.` };
       steps.push(mana
-        ? { key: "mana", label: "Mana", sub: `${s.lands} lands`, done: false, ...mana }
+        ? { key: "mana", label: "Mana", sub: `${s.lands} lands`, done: false, ...mana, items: manaItems.length > 1 ? manaItems : null }
         : { key: "mana", label: "Mana", sub: `${s.lands} lands · ok`, done: true, title: "Mana base on target", note: `${s.lands} lands, colour sources covered, avg MV ${s.avgMv.toFixed(1)}.` });
 
       const over = s.total - 100;
       const openCuts = () => {
-        daTab = "build"; trimOpenKey = null; trimShowAll = false;
+        daTab = "health"; trimOpenKey = null; trimShowAll = false;
+        lsSet("deck_analysis_collapsed", "false");
         try { lsSet("deck_analysis_tab", daTab); } catch {}
         renderSavedCards();
         requestAnimationFrame(() => {
@@ -86,10 +92,28 @@
       return `
         <div class="dp-path">
           <div class="dp-steps" role="list">${path.steps.map((x, i) => `<button type="button" role="listitem" class="dp-step${x.done ? " done" : ""}${i === path.current && !allDone ? " now" : ""}${i === sel && !isNow ? " sel" : ""}" data-path-step="${i}" title="${escAttr(x.sub)}"><em>${x.done ? "✓" : i + 1}</em><span>${esc(x.label)}</span></button>`).join("")}</div>
-          <div class="dp-next${allDone ? " done" : ""}"><div class="dp-next-t"><span class="dp-next-step">Step ${sel + 1}/5</span>${isNow && !allDone && !st.done ? "Next: " : ""}${esc(st.title)}<small>${esc(st.note)}</small></div>${st.action && !st.done ? `<button class="dp-next-btn" type="button">${esc(st.action.label)}</button>` : ""}</div>
+          ${st.items && !st.done ? dpTodoHtml(st, path) : `<div class="dp-next${allDone ? " done" : ""}"><div class="dp-next-t"><span class="dp-next-step">Step ${sel + 1}/5</span>${isNow && !allDone && !st.done ? "Next: " : ""}${esc(st.title)}<small>${esc(st.note)}</small></div>${st.action && !st.done ? `<button class="dp-next-btn" type="button">${esc(st.action.label)}</button>` : ""}</div>`}
+        </div>`;
+    }
+    // A step with several things short lists them all, each with its own Find button.
+    let dpTodoAll = false;
+    function dpTodoHtml(st, path) {
+      const shown = dpTodoAll ? st.items : st.items.slice(0, 3);
+      const more = st.items.length - shown.length;
+      const canFill = st.key === "roles" && path.steps.some((x) => x.key === "theme" && !x.done);
+      return `<div class="dp-todo">
+          ${shown.map((it, i) => `<div class="dp-todo-row"><span class="dp-todo-l">${esc(it.label)}</span><span class="dp-todo-n">${esc(String(it.have))} / ${esc(String(it.want))}</span><button type="button" class="dp-todo-btn${i === 0 ? " primary" : ""}" data-todo="${i}">Find</button></div>`).join("")}
+          ${more > 0 || canFill ? `<div class="dp-todo-foot">${more > 0 ? `<button type="button" class="dp-todo-more">+ ${more} more</button>` : ""}${canFill ? `<span>or</span><button type="button" class="dp-todo-fill">${ICON_WAND}Autofill the rest</button>` : ""}</div>` : ""}
         </div>`;
     }
     function wireDeckPath(el) {
+      if (lastDeckPath) {
+        const sel = pathSel != null && lastDeckPath.steps[pathSel] ? pathSel : lastDeckPath.current;
+        const st = lastDeckPath.steps[sel];
+        el.querySelectorAll("[data-todo]").forEach((b) => b.addEventListener("click", () => st.items?.[+b.dataset.todo]?.run()));
+        el.querySelector(".dp-todo-more")?.addEventListener("click", () => { dpTodoAll = true; el.querySelector(".dp-path").outerHTML = deckPathHtml(lastDeckPath).replace(/^\s+/, ""); wireDeckPath(el); });
+        el.querySelector(".dp-todo-fill")?.addEventListener("click", () => lastDeckPath.steps.find((x) => x.key === "theme")?.action?.run());
+      }
       const btn = el.querySelector(".dp-next-btn");
       if (!btn || !lastDeckPath) return;
       const sel = pathSel != null && lastDeckPath.steps[pathSel] ? pathSel : lastDeckPath.current;
@@ -341,9 +365,9 @@
     // One click: work out the missing staples and add them straight to the main deck.
     // Bracket 1–2 decks get no Game Changers; a bracket 3 deck may fill up to 3 in total.
     async function addStaplesToDeck(deck, commander) {
-      const btn = $("#da2-staples-btn");
+      const btn = $("#da2-add-btn");
       const folderId = deck.id;
-      if (btn) { btn.disabled = true; btn.querySelector("span").textContent = "Finding staples…"; }
+      if (btn) { btn.disabled = true; btn.querySelector("span").textContent = "Adding staples…"; }
       try {
         const deckCards = getFolderCards(folderId);
         const main = deckCards.filter((c) => !isMaybe(folderId, c.id));
@@ -381,8 +405,8 @@
       } catch (err) {
         showToast(`Couldn't add staples: ${err.message || "network error"}`);
       } finally {
-        const b = $("#da2-staples-btn");
-        if (b) { b.disabled = false; b.querySelector("span").textContent = "Add staples"; }
+        const b = $("#da2-add-btn");
+        if (b) { b.disabled = false; b.querySelector("span").textContent = "Add cards"; }
       }
     }
 
@@ -444,7 +468,8 @@
 
     function renderDeckAnalysis(deck, cards) {
       if (!cards.length) { dA.style.display = "none"; dA.innerHTML = ""; hideDeckProgress(); return; }
-      const collapsed = localStorage.getItem("deck_analysis_collapsed") === "true";
+      // Reference material: collapsed until opened (the status card carries "what next").
+      const collapsed = localStorage.getItem("deck_analysis_collapsed") !== "false";
       const folderId = deck ? deck.id : state.activeFolder;
       const s = computeDeckStats(cards, folderId);
       const commander = deck && deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
@@ -485,9 +510,6 @@
       const grade = applyAiGradeContext(computeGrade(counts, sources, s, profile), cached);
       const verdict = (cached && cached.verdict) ? cached.verdict : gapSummary(grade.items, { total: s.total });
       const subnoteText = staleReview ? "Deck changed since the last analysis — showing the previous AI review. Run it again to refresh." : "";
-      const gradeBadgeHtml = s.total >= 90
-        ? `<div class="da2-badge ${gradeTone(grade.letter)}" id="da2-grade" title="${grade.score}% weighted health score · ${grade.passed}/${grade.total} checks on target"><b>${grade.letter}</b></div>`
-        : `<div class="da2-badge in-progress" title="${s.total} of 100 cards · a full grade appears at 90"><b>${100 - s.total}</b><small>to go</small></div>`;
 
       daCtx = { folderId, sources, stats: s, profile, roleDetails, flow, counts }; // let AI review refine the grade while retaining card-level evidence
       daCurveCtx = { folderId, cards, stats: s, profile, identityTags }; // lets filter changes repaint only the mana curve
@@ -497,37 +519,37 @@
       const reviewing = daReviewInFlight.has(folderId);
 
       const cb = colorBalanceFor(cards, folderId, colors, sources);
-      const toCutKpi = s.total > 100
-        ? { n: s.total - 100, label: "to cut", tone: "bad" }
-        : s.total < 100 ? { n: 100 - s.total, label: "to go", tone: "" } : { n: 100, label: "cards · complete", tone: "good" };
       renderDeckProgress({ name: deckName, colors, s, own, grade: s.total >= 90 ? grade.letter : null, path: deck ? deckPath(deck, cards, { s, counts, sources, profile, commander }) : null });
-      const tab = DA_TABS.some(([k]) => k === daTab) ? daTab : "overview";
+      const tab = DA_TABS.some(([k]) => k === daTab) ? daTab : "health";
       const tabBtn = ([k, label]) => {
-        const badge = k === "build" && s.total > 100 ? ` <span class="da2-tab-badge">${s.total - 100}</span>` : "";
+        const badge = k === "health" && s.total > 100 ? ` <span class="da2-tab-badge">${s.total - 100}</span>` : "";
         return `<button type="button" class="da2-tab${k === tab ? " on" : ""}" role="tab" data-da-tab="${k}" aria-selected="${k === tab}" aria-controls="da2-pane-${k}">${label}${badge}</button>`;
       };
       const pane = (k, html) => `<div class="da2-pane" id="da2-pane-${k}" role="tabpanel" data-pane="${k}" ${k === tab ? "" : "hidden"}>${html}</div>`;
 
       dA.innerHTML = `
         <div class="da2-actions">
+          <button class="da2-summary" id="da2-collapse-btn" type="button" aria-expanded="${collapsed ? "false" : "true"}" title="${collapsed ? "Show deck analysis" : "Hide deck analysis"}">
+            ${collapseChevronHtml()}<span class="da2-summary-l">Analysis</span>${s.total >= 90 ? `<span class="da2-grade-l ${gradeTone(grade.letter)}" id="da2-grade" title="${grade.score}% weighted health score · ${grade.passed}/${grade.total} checks on target">Grade ${grade.letter}</span>` : ""}
+          </button>
           <div class="da2-bracket" id="da2-bracket" title="Estimating bracket…">${bracketDialHtml(null)}</div>
           <div class="da2-actions-btns">
-            <button class="da2-autofill-btn" id="da2-autofill-btn" type="button" title="Fill the deck to 100 from EDHREC: ramp, draw, removal, your themes and lands, within a budget">${ICON_WAND}<span>Autofill</span></button>
-            <button class="da2-staples-btn" id="da2-staples-btn" type="button" title="Adds the staples this deck is missing for its colors — rocks, dual lands, and the commander's most-played cards — straight to the main deck">${ICON_LIST_PLUS}<span>Add staples</span></button>
+            <div class="da2-add">
+              <button class="da2-add-btn" id="da2-add-btn" type="button" aria-haspopup="menu" aria-expanded="false">${icon("plus")}<span>Add cards</span>${icon("chevron-down")}</button>
+              <div class="da2-add-menu" id="da2-add-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-add="autofill">${ICON_WAND}<span><b>Autofill to 100</b><small>Fill every open slot from EDHREC, within a budget</small></span></button>
+                <button type="button" role="menuitem" data-add="staples">${ICON_LIST_PLUS}<span><b>Add staples</b><small>Rocks, duals and the commander's most-played cards</small></span></button>
+                ${commander ? `<button type="button" role="menuitem" data-add="edhrec">${icon("sparkles")}<span><b>Browse EDHREC ideas</b><small>Top cards for ${esc(commander.name)} you don't have yet</small></span></button>` : ""}
+                <button type="button" role="menuitem" data-add="role">${icon("search")}<span><b>Find cards for a role</b><small>Ramp, draw, removal, lands</small></span></button>
+              </div>
+            </div>
             <button class="da-review-btn" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Reviewing…" : (cached ? "Redo AI review" : "AI review")}</span></button>
           </div>
-          <button class="da2-collapse-btn" id="da2-collapse-btn" title="${collapsed ? "Expand deck analysis" : "Collapse deck analysis"}" aria-label="${collapsed ? "Expand deck analysis" : "Collapse deck analysis"}" aria-expanded="${collapsed ? "false" : "true"}">${collapseChevronHtml()}</button>
         </div>
         <div class="da2-body">
         <div class="da2-tabs" role="tablist" aria-label="Deck analysis">${DA_TABS.map(tabBtn).join("")}</div>
-        ${pane("overview", `
-          <div class="ov-hero">
-            ${gradeBadgeHtml}
-            <div class="ov-hero-text">
-              <div class="da2-vhead" id="da2-verdict">${esc(verdict)}</div>
-              <div class="ov-sub">${(() => { const n = chipGroups(grade.items).attention.length; return `${n ? `<b class="warn">${n} to fix</b>` : `<b class="good">All checks on target</b>`} · <b class="${toCutKpi.tone}">${toCutKpi.n}</b> ${toCutKpi.label} · avg MV ${s.avgMv.toFixed(1)}`; })()}</div>
-            </div>
-          </div>
+        ${pane("health", `
+          ${s.total > 100 ? `<section class="da2-card" id="da2-trim"></section>` : ""}
           <div class="da2-vsub" id="da2-subnote" ${subnoteText ? "" : "hidden"}>${subnoteText}</div>
           ${daProfileLineHtml(folderId)}
           ${deckIdentityHtml(identityTags, Boolean(cached))}
@@ -538,10 +560,14 @@
               <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
               <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>
             </div>
-          </div>`)}
-        ${pane("build", `
-          ${s.total > 100 ? `<section class="da2-card" id="da2-trim"></section>` : `<div class="da2-card da2-vsub">The trim planner appears when the deck is over 100 cards. It's at ${s.total} now.</div>`}
-          <div class="da2-card">${typeGuideHtml(s.typeCounts, typeTargetsFor(identityLensKeys(identityTags)))}</div>`)}
+          </div>
+          <div class="da2-card">${typeGuideHtml(s.typeCounts, typeTargetsFor(identityLensKeys(identityTags)))}</div>
+          <div class="da2-card" id="da2-ai-card">
+            <div class="da-h">AI review</div>
+            <div class="da2-vhead" id="da2-verdict" ${cached ? "" : "hidden"}>${esc(verdict)}</div>
+            <div class="da2-fix-wrap" id="da2-fix-wrap">${reviewing ? `<div class="da2-fix"><span class="da2-chip muted">Reviewing ${cards.length} cards…</span></div>` : (cached ? fixRowsHtml(cached) : `<div class="da2-vsub">Run an AI review for swaps with reasons and a full read of the deck.</div>`)}</div>
+          </div>
+          <section class="da2-card" id="da2-edhrec" hidden></section>`)}
         ${pane("mana", `
           <div class="mana-grid">
             <div class="mana-col">
@@ -557,18 +583,11 @@
           <section class="da2-card gf-entry"><div><div class="da-h">Goldfish</div><p>Play the deck turn by turn against an empty table: mulligan, lands, spells, attacks, and the turn it would win. Or run 500 games.</p></div><button class="gf-open-btn" type="button" id="gf-open-btn">Goldfish this deck</button></section>
           <section class="da2-card" id="da2-opening-hand" hidden></section>
           <section class="da2-card" id="da2-sim"></section>`)}
-        ${pane("ideas", `
-          <div class="da2-card">
-            <div class="da-h">AI suggestions</div>
-            <div class="da2-fix-wrap" id="da2-fix-wrap">${reviewing ? `<div class="da2-fix"><span class="da2-chip muted">Reviewing ${cards.length} cards…</span></div>` : (cached ? fixRowsHtml(cached) : `<div class="da2-vsub">Run an AI review for swaps with reasons and a full read of the deck.</div>`)}</div>
-          </div>
-          <section class="da2-card" id="da2-edhrec" hidden></section>`)}
         </div>`;
       dA.style.display = "block";
       dA.classList.toggle("collapsed", collapsed);
       wireDeckTabs();
-      $("#da2-staples-btn")?.addEventListener("click", () => { if (deck) addStaplesToDeck(deck, commander); });
-      $("#da2-autofill-btn")?.addEventListener("click", () => { if (deck) openAutofill(deck, commander); });
+      wireAddCardsMenu(deck, commander);
       $("#gf-open-btn")?.addEventListener("click", () => { if (deck) openGoldfish(deck); });
       const fixWrapEl = $("#da2-fix-wrap");
       fixWrapEl?.addEventListener("click", (e) => {
@@ -583,17 +602,7 @@
         if (chip) { e.preventDefault(); openCardByName(chip.dataset.card); }
       });
       $("#da-review-btn").addEventListener("click", () => reviewDeckWithAI(cards, folderId, commander, wincons));
-      $("#da2-collapse-btn")?.addEventListener("click", () => {
-        const next = !dA.classList.contains("collapsed");
-        dA.classList.toggle("collapsed", next);
-        lsSet("deck_analysis_collapsed", String(next));
-        const btn = $("#da2-collapse-btn");
-        if (btn) {
-          btn.setAttribute("aria-expanded", String(!next));
-          btn.title = next ? "Expand deck analysis" : "Collapse deck analysis";
-          btn.setAttribute("aria-label", btn.title);
-        }
-      });
+      $("#da2-collapse-btn")?.addEventListener("click", () => setDeckAnalysisOpen(dA.classList.contains("collapsed")));
       if (cached && !reviewing) renderAiExtras(cached); // reviewing already painted its own pending fix-wrap above
       wireDeckAnalysisChips();
       wireDeckProfileLine(deck, cards, folderId);
@@ -625,6 +634,60 @@
         }
         renderEdhrecSection(deck, commander, folderId);
       }
+    }
+
+    function setDeckAnalysisOpen(open) {
+      dA.classList.toggle("collapsed", !open);
+      lsSet("deck_analysis_collapsed", String(!open));
+      const btn = $("#da2-collapse-btn");
+      if (btn) { btn.setAttribute("aria-expanded", String(open)); btn.title = open ? "Hide deck analysis" : "Show deck analysis"; }
+    }
+    // Open the analysis on a tab and bring a section into view below the sticky bars.
+    function showDeckAnalysisSection(tab, target) {
+      setDeckAnalysisOpen(true);
+      dA.querySelector(`[data-da-tab="${tab}"]`)?.click();
+      requestAnimationFrame(() => {
+        const el = (target && $(target)) || dA;
+        const covered = ($("header")?.offsetHeight || 0) + ($("#deck-progress")?.offsetHeight || 0) + 20;
+        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - covered, behavior: "smooth" });
+      });
+    }
+    // "Add cards" collects every way of adding: Autofill, staples, EDHREC ideas, a role search.
+    function wireAddCardsMenu(deck, commander) {
+      const btn = $("#da2-add-btn"), menu = $("#da2-add-menu");
+      if (!btn || !menu) return;
+      const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const open = menu.hidden;
+        menu.hidden = !open;
+        btn.setAttribute("aria-expanded", String(open));
+        if (open) menu.querySelector("button")?.focus();
+      });
+      menu.addEventListener("keydown", (e) => {
+        const items = [...menu.querySelectorAll("button")];
+        const i = items.indexOf(document.activeElement);
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); }
+      });
+      document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) close(); });
+      menu.addEventListener("click", (e) => {
+        const item = e.target.closest("[data-add]");
+        if (!item || !deck) return;
+        close();
+        const act = item.dataset.add;
+        if (act === "autofill") openAutofill(deck, commander);
+        else if (act === "staples") addStaplesToDeck(deck, commander);
+        else if (act === "edhrec") showDeckAnalysisSection("health", "#da2-edhrec");
+        else if (act === "role" && lastDeckPath) {
+          pathSel = lastDeckPath.steps.findIndex((x) => x.key === "roles");
+          dpTodoAll = true;
+          const el = $("#deck-progress");
+          el.querySelector(".dp-path").outerHTML = deckPathHtml(lastDeckPath).replace(/^\s+/, "");
+          wireDeckPath(el);
+          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      });
     }
 
     // `daReviewInFlight` guards this against a second paid request while one is already

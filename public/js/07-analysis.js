@@ -1059,9 +1059,8 @@
     function updateGradeUi(grade) {
       const g = $("#da2-grade");
       if (g) {
-        const b = g.querySelector("b");
-        if (b) b.textContent = grade.letter;
-        g.className = `da2-badge ${gradeTone(grade.letter)}`;
+        g.textContent = `Grade ${grade.letter}`;
+        g.className = `da2-grade-l ${gradeTone(grade.letter)}`;
         g.title = `${grade.score}% weighted health score · ${grade.passed}/${grade.total} checks on target`;
       }
       const pg = $("#deck-progress-grade");
@@ -1581,7 +1580,7 @@
     // counts and the role-detail panel's cards always come from countsFromRoleDetails(daCtx's
     // roleDetails), so what the chips say and what the detail panel lists never diverge.
     function renderAiExtras(data) {
-      const v = $("#da2-verdict"); if (v && data.verdict) v.textContent = data.verdict;
+      const v = $("#da2-verdict"); if (v && data.verdict) { v.textContent = data.verdict; v.hidden = false; }
       if (daCtx) {
         const grade = applyAiGradeContext(computeGrade(daCtx.counts, daCtx.sources, daCtx.stats, daCtx.profile), data);
         updateGradeUi(grade);
@@ -2353,8 +2352,8 @@
     });
 
     // ═══ Deck analysis tabs, sticky progress bar, staples, simulator ═════
-    const DA_TABS = [["overview", "Overview"], ["build", "Build"], ["mana", "Mana"], ["playtest", "Playtest"], ["ideas", "Ideas"]];
-    let daTab = (() => { try { return localStorage.getItem("deck_analysis_tab") || "overview"; } catch { return "overview"; } })();
+    const DA_TABS = [["health", "Health"], ["mana", "Mana"], ["playtest", "Playtest"]];
+    let daTab = (() => { try { const t = localStorage.getItem("deck_analysis_tab"); return t === "mana" || t === "playtest" ? t : "health"; } catch { return "health"; } })();
     // Tabs only show/hide panes that are all rendered, so every existing wiring (AI
     // review, EDHREC, trim planner, opening hand) keeps working regardless of the tab.
     function wireDeckTabs() {

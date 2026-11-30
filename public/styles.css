@@ -2972,3 +2972,40 @@
     .key-modal input { width: 100%; margin: 0 !important; }
     .key-modal .import-status { margin: 0; min-height: 16px; }
     .key-modal .modal-actions { width: 100%; }
+
+    /* ── Deck status: a step with several gaps lists them, each with its own Find ── */
+    .dp-todo { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--c-line-r31-29-25-0-10); }
+    .dp-todo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 5px 6px 5px 10px; border-radius: 8px; background: var(--c-bg-fffefa); border: 1px solid var(--c-line-r31-29-25-0-08); }
+    .dp-todo-l { font-size: 13px; font-weight: 600; color: var(--c-text-181715); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dp-todo-n { font-size: 12px; color: var(--c-text-8c867c); font-variant-numeric: tabular-nums; }
+    .dp-todo-btn { border: 1px solid var(--c-line-r31-29-25-0-14); background: var(--c-bg-fffefa); color: var(--c-text-2a2721); border-radius: 7px; padding: 4px 11px; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+    .dp-todo-btn:hover { border-color: var(--c-line-r31-29-25-0-28); }
+    .dp-todo-btn.primary { background: #1F6FEB; border-color: #1F6FEB; color: #fff; }
+    .dp-todo-btn.primary:hover { background: #1A5FD0; }
+    .dp-todo-foot { display: flex; align-items: center; gap: 8px; padding: 2px 2px 0; font-size: 12px; color: var(--c-text-8c867c); }
+    .dp-todo-more, .dp-todo-fill { border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 12px; font-weight: 650; color: var(--c-text-1f6feb); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .dp-todo-more:hover, .dp-todo-fill:hover { text-decoration: underline; }
+    .dp-todo-fill svg { width: 13px; height: 13px; }
+    .deck-progress.stuck .dp-todo { display: none; }
+
+    /* ── Deck analysis header: one summary toggle, Add cards menu, AI review ── */
+    .da2-summary { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 6px 4px 0; font: inherit; font-size: 14px; font-weight: 700; color: var(--c-text-181715); cursor: pointer; }
+    .da2-summary svg { width: 16px; height: 16px; color: var(--c-text-8c867c); transition: transform 0.18s ease; }
+    .deck-analysis.collapsed .da2-summary svg { transform: rotate(180deg); }
+    .da2-grade-l { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--c-bg-efebe2); color: var(--c-text-57524a); }
+    .deck-analysis.collapsed .da2-actions { margin-bottom: 0; }
+    .da2-add { position: relative; }
+    .da2-add-btn { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 12.5px; font-weight: 700; padding: 8px 10px 8px 12px; border-radius: 9px; border: 1px solid var(--c-bg-1a1a1a); background: var(--c-bg-1a1a1a); color: #fff; cursor: pointer; white-space: nowrap; }
+    .da2-add-btn svg { width: 15px; height: 15px; }
+    .da2-add-btn svg:last-child { width: 14px; height: 14px; opacity: 0.7; }
+    .da2-add-btn:disabled { opacity: 0.55; cursor: default; }
+    .da2-add-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: 300px; padding: 6px; display: grid; gap: 2px; background: var(--c-bg-fffefa); border: 1px solid var(--c-line-r31-29-25-0-14); border-radius: 12px; box-shadow: 0 16px 40px -18px var(--c-line-r28-24-18-0-45); }
+    .da2-add-menu[hidden] { display: none; }
+    .da2-add-menu button { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; width: 100%; border: 0; background: none; border-radius: 8px; padding: 8px 10px; font: inherit; text-align: left; cursor: pointer; color: var(--c-text-181715); }
+    .da2-add-menu button:hover, .da2-add-menu button:focus-visible { background: var(--c-bg-f2efe8); outline: none; }
+    .da2-add-menu button svg { width: 16px; height: 16px; margin-top: 1px; color: var(--c-text-1f6feb); }
+    .da2-add-menu b { display: block; font-size: 13px; font-weight: 650; }
+    .da2-add-menu small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--c-text-9e9b92); }
+    .da-review-btn { background: var(--c-bg-fffefa); color: var(--c-text-181715); border-color: var(--c-line-r31-29-25-0-14); }
+    .da-review-btn svg { color: #7C3AED; }
+    .da-review-btn:hover:not(:disabled) { background: var(--c-bg-f2efe8); border-color: var(--c-line-r31-29-25-0-28); }
