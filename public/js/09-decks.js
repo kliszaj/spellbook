@@ -421,7 +421,7 @@
 
       if (deckActions && deck && !isCommanderCard) {
         maybeItem.style.display = "";
-        maybeItem.textContent = isMaybe(deck.id, card.id) ? "Move to main deck" : "Mark as Maybe";
+        maybeItem.textContent = isMaybe(deck.id, card.id) ? "Move to main deck" : "Move to Maybe";
       } else {
         maybeItem.style.display = "none";
       }
@@ -429,7 +429,7 @@
       removeItem.style.display = (deckActions && deck) ? "" : "none";
       if (deckActions && deck && !isCommanderCard) {
         pinItem.style.display = "";
-        pinItem.textContent = isPinned(deck.id, card.id) ? "Unpin" : "Pin (keep)";
+        pinItem.textContent = isPinned(deck.id, card.id) ? "Stop keeping" : "Keep when cutting";
       } else {
         pinItem.style.display = "none";
       }

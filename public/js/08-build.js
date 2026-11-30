@@ -69,7 +69,7 @@
         });
       };
       steps.push(over > 0
-        ? { key: "cut", label: "Cut to 100", sub: `${over} over`, done: false, title: `Cut ${over} card${over === 1 ? "" : "s"}`, note: "Cuts go to the maybeboard, so nothing is lost.", action: { label: "Show cut suggestions", run: () => openCutView(deck, openCuts) } }
+        ? { key: "cut", label: "Cut to 100", sub: `${over} over`, done: false, title: `Cut ${over} card${over === 1 ? "" : "s"}`, note: "Cuts go to Maybe, so nothing is lost.", action: { label: "Show cut suggestions", run: () => openCutView(deck, openCuts) } }
         : { key: "cut", label: "Cut to 100", sub: s.total === 100 ? "100 ✓" : `${s.total} now`, done: s.total === 100, title: s.total === 100 ? "Exactly 100" : `${100 - s.total} to go`, note: s.total === 100 ? "Deck is complete." : "Add cards first; cut once you're over 100." });
 
       // Over 100, cutting comes first; otherwise the first unfinished step in order.
@@ -131,7 +131,7 @@
         el.innerHTML = `
           <img src="${getCardImage(card)}" alt="${escAttr(card.name)}" loading="lazy">
           <span class="cut-rank" title="Suggestion #${i + 1}">${i + 1}</span>
-          <button class="add-to-deck cut-btn${isCut ? " in" : ""}" type="button" aria-label="${isCut ? `Put ${escAttr(card.name)} back in the deck` : `Cut ${escAttr(card.name)} to the maybeboard`}">${icon(isCut ? "check" : "minus")}<span class="atd-l">Cut</span></button>
+          <button class="add-to-deck cut-btn${isCut ? " in" : ""}" type="button" aria-label="${isCut ? `Put ${escAttr(card.name)} back in the deck` : `Cut ${escAttr(card.name)} to Maybe`}">${icon(isCut ? "check" : "minus")}<span class="atd-l">Cut</span></button>
           <div class="card-info cut-info"><div class="card-text"><div class="card-name" title="${escAttr(card.name)}">${esc(card.name)}</div><div class="card-price cut-why" title="${escAttr(x.why)}">${esc(reason)}</div></div></div>`;
         el.querySelector(".cut-btn").addEventListener("click", (e) => {
           e.stopPropagation();
@@ -139,7 +139,7 @@
           setMaybe(cv.folderId, card.id, now);
           renderCutView();
           renderFolderRail();
-          if (now) showToast(`Cut ${card.name} to the maybeboard`, { actionLabel: "Undo", ms: 4000, onAction: () => { setMaybe(cv.folderId, card.id, false); renderCutView(); renderFolderRail(); } });
+          if (now) showToast(`Cut ${card.name} to Maybe`, { actionLabel: "Undo", ms: 4000, onAction: () => { setMaybe(cv.folderId, card.id, false); renderCutView(); renderFolderRail(); } });
         });
         el.addEventListener("click", (e) => { if (!e.target.closest("button")) showDetail(card); });
         el.addEventListener("contextmenu", (e) => { e.preventDefault(); openCardContextMenu(card, e.clientX, e.clientY); });
@@ -286,7 +286,7 @@
         ${pill}
         ${grade ? `<span class="dp-grade ${gradeTone(grade)}" id="deck-progress-grade">${grade}</span>` : ""}
         ${autofill ? `<button class="dp-autofill" type="button" title="Fill the deck to 100 from EDHREC within a budget">${ICON_WAND}<span>Autofill</span></button>` : ""}
-        <button class="dp-maybe" type="button" aria-label="Open the maybeboard">Maybe <b>${maybeCards(activeDeck()).length}</b></button>
+        <button class="dp-maybe" type="button" aria-label="Open the Maybe list">Maybe <b>${maybeCards(activeDeck()).length}</b></button>
         ${path ? deckPathHtml(path) : ""}`;
       el.querySelectorAll("[data-path-step]").forEach((b) => b.addEventListener("click", () => { pathSel = +b.dataset.pathStep; el.querySelector(".dp-path").outerHTML = deckPathHtml(lastDeckPath).replace(/^\s+/, ""); wireDeckPath(el); }));
       wireDeckPath(el);
@@ -484,7 +484,7 @@
 
       const grade = applyAiGradeContext(computeGrade(counts, sources, s, profile), cached);
       const verdict = (cached && cached.verdict) ? cached.verdict : gapSummary(grade.items, { total: s.total });
-      const subnoteText = staleReview ? "Deck changed since the last analysis — showing the previous AI read. Re-analyze to refresh." : "";
+      const subnoteText = staleReview ? "Deck changed since the last analysis — showing the previous AI review. Run it again to refresh." : "";
       const gradeBadgeHtml = s.total >= 90
         ? `<div class="da2-badge ${gradeTone(grade.letter)}" id="da2-grade" title="${grade.score}% weighted health score · ${grade.passed}/${grade.total} checks on target"><b>${grade.letter}</b></div>`
         : `<div class="da2-badge in-progress" title="${s.total} of 100 cards · a full grade appears at 90"><b>${100 - s.total}</b><small>to go</small></div>`;
@@ -514,7 +514,7 @@
           <div class="da2-actions-btns">
             <button class="da2-autofill-btn" id="da2-autofill-btn" type="button" title="Fill the deck to 100 from EDHREC: ramp, draw, removal, your themes and lands, within a budget">${ICON_WAND}<span>Autofill</span></button>
             <button class="da2-staples-btn" id="da2-staples-btn" type="button" title="Adds the staples this deck is missing for its colors — rocks, dual lands, and the commander's most-played cards — straight to the main deck">${ICON_LIST_PLUS}<span>Add staples</span></button>
-            <button class="da-review-btn" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Analyzing…" : (cached ? "Re-analyze" : "Analyze")}</span></button>
+            <button class="da-review-btn" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Reviewing…" : (cached ? "Redo AI review" : "AI review")}</span></button>
           </div>
           <button class="da2-collapse-btn" id="da2-collapse-btn" title="${collapsed ? "Expand deck analysis" : "Collapse deck analysis"}" aria-label="${collapsed ? "Expand deck analysis" : "Collapse deck analysis"}" aria-expanded="${collapsed ? "false" : "true"}">${collapseChevronHtml()}</button>
         </div>
@@ -560,7 +560,7 @@
         ${pane("ideas", `
           <div class="da2-card">
             <div class="da-h">AI suggestions</div>
-            <div class="da2-fix-wrap" id="da2-fix-wrap">${reviewing ? `<div class="da2-fix"><span class="da2-chip muted">Analyzing ${cards.length} cards…</span></div>` : (cached ? fixRowsHtml(cached) : `<div class="da2-vsub">Click Analyze for swaps with reasons and a full read of the deck.</div>`)}</div>
+            <div class="da2-fix-wrap" id="da2-fix-wrap">${reviewing ? `<div class="da2-fix"><span class="da2-chip muted">Reviewing ${cards.length} cards…</span></div>` : (cached ? fixRowsHtml(cached) : `<div class="da2-vsub">Run an AI review for swaps with reasons and a full read of the deck.</div>`)}</div>
           </div>
           <section class="da2-card" id="da2-edhrec" hidden></section>`)}
         </div>`;
@@ -679,7 +679,7 @@
         if (btn) {
           btn.disabled = false;
           const l = btn.querySelector(".da-review-label");
-          if (l) l.textContent = deckReviewCache[folderId] ? "Re-analyze" : "Analyze";
+          if (l) l.textContent = deckReviewCache[folderId] ? "Redo AI review" : "AI review";
         }
         if (fixWrap) fixWrap.innerHTML = `<div class="da2-fix"><span class="da2-chip trim">${esc(err.message || "Analysis failed")}</span></div>`;
       } else {
@@ -733,7 +733,7 @@
       const maybeBtn = $("#detail-maybe-btn");
       const detailDeck = activeDeck();
       if (detailDeck && cardFolders(card.id).includes(detailDeck.id) && detailDeck.commanderId !== card.id) {
-        maybeBtn.textContent = isMaybe(detailDeck.id, card.id) ? "Move to main deck" : "Mark as Maybe";
+        maybeBtn.textContent = isMaybe(detailDeck.id, card.id) ? "Move to main deck" : "Move to Maybe";
         maybeBtn.style.display = "";
       } else {
         maybeBtn.style.display = "none";

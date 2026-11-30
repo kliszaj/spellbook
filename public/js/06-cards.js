@@ -833,7 +833,7 @@
       if (!deck) return;
       setMaybe(deck.id, card.id, toMaybe);
       renderSavedCards();
-      if (toast) showToast(toMaybe ? `Moved ${card.name} to the maybeboard` : `${card.name} is back in the deck`, { actionLabel: "Undo", ms: 5000, onAction: () => maybeMove(card, !toMaybe, { toast: false }) });
+      if (toast) showToast(toMaybe ? `Moved ${card.name} to Maybe` : `${card.name} is back in the deck`, { actionLabel: "Undo", ms: 5000, onAction: () => maybeMove(card, !toMaybe, { toast: false }) });
     }
 
     function renderSavedCards({ filtersOnly = false } = {}) {
@@ -935,7 +935,7 @@
       if (isRealDeck && mainVisible.length) addDivider(`Main deck · ${qtySum(mainVisible)}`);
       mainVisible.forEach((card) => renderCardTile(card, deck, commanderId, false));
       if (maybeVisible.length && !maybeListShown()) {
-        addDivider(`Maybeboard · ${qtySum(maybeVisible)}`);
+        addDivider(`Maybe · ${qtySum(maybeVisible)}`);
         maybeVisible.forEach((card) => renderCardTile(card, deck, commanderId, true));
       }
       scheduleTiltInit(savedGrid);
@@ -978,7 +978,7 @@
         const owned = ownedQty(collectionIndex, c) > 0;
         return `<div class="dl-row" tabindex="0" role="button" data-id="${c.id}" aria-label="${escAttr(c.name)}">
           <span class="dl-q">${qty(c)}</span>
-          <span class="dl-n">${c.id === commanderId ? `<span class="dl-mark crown" aria-hidden="true">${ICON_CROWN}</span>` : ""}<span class="dl-name">${esc(c.name)}</span>${owned ? `<span class="dl-own" title="Owned"></span>` : ""}${pinned ? `<span class="dl-mark" title="Pinned">${ICON_PIN}</span>` : ""}</span>
+          <span class="dl-n">${c.id === commanderId ? `<span class="dl-mark crown" aria-hidden="true">${ICON_CROWN}</span>` : ""}<span class="dl-name">${esc(c.name)}</span>${owned ? `<span class="dl-own" title="Owned"></span>` : ""}${pinned ? `<span class="dl-mark" title="Kept when cutting">${ICON_PIN}</span>` : ""}</span>
           ${costPipsHtml(c.mana_cost || c.card_faces?.[0]?.mana_cost)}
           <span class="dl-pct${st && st.inc >= 50 ? " hi" : ""}"${st ? ` title="In ${st.inc}% of EDHREC decks for ${escAttr(commander.name)} · synergy ${fmtSyn(st.syn)}"` : ""}>${st ? `${st.inc}%` : ""}</span>
         </div>`;
@@ -995,7 +995,7 @@
       const total = (l) => l.reduce((n, c) => n + qty(c), 0);
       savedGrid.innerHTML = (isRealDeck && main.length ? `<div class="deck-section-divider">Main deck · ${total(main)}</div>` : "")
         + (main.length ? groupsHtml(main, true) : "")
-        + (maybe.length ? `<div class="deck-section-divider">Maybeboard · ${total(maybe)}</div>${groupsHtml(maybe, false)}` : "");
+        + (maybe.length ? `<div class="deck-section-divider">Maybe · ${total(maybe)}</div>${groupsHtml(maybe, false)}` : "");
     }
 
     // One floating preview, shared by every row. Desktop only (CSS hides it without hover).
@@ -1060,7 +1060,7 @@
         ${countBadge}
         ${isCommander ? `<span class="commander-badge">${ICON_CROWN}Commander</span>` : ""}
         ${isMaybeCard ? `<span class="maybe-badge">Maybe</span>` : ""}
-        ${deck && isPinned(deck.id, card.id) ? `<span class="pin-badge${countBadge ? " stacked" : ""}" title="Pinned — kept when trimming">${ICON_PIN}</span>` : ""}
+        ${deck && isPinned(deck.id, card.id) ? `<span class="pin-badge${countBadge ? " stacked" : ""}" title="Kept when cutting">${ICON_PIN}</span>` : ""}
         ${ownedQty(collectionIndex, card) > 0 ? `<span class="owned-chip${isCommander || isMaybeCard ? " stacked" : ""}">Owned</span>` : ""}
         <div class="card-info">
           <div class="card-text">

@@ -18,7 +18,7 @@
           const cmd = deck.commanderId ? state.savedCards.find((c) => c.id === deck.commanderId) : null;
           act(`Autofill ${deck.name}`, () => { go("saved"); openAutofill(deck, cmd); });
           act(`Goldfish ${deck.name}`, () => openGoldfish(deck));
-          act(`Analyze ${deck.name}`, () => { go("saved"); renderSavedCards(); setTimeout(() => $("#da-review-btn")?.click(), 60); });
+          act(`AI review of ${deck.name}`, () => { go("saved"); renderSavedCards(); setTimeout(() => $("#da-review-btn")?.click(), 60); });
           act(`Export ${deck.name}`, () => { go("saved"); renderSavedCards(); setTimeout(() => savedExportBtn?.click(), 60); });
           const path = lastDeckPath && lastDeckPath.deckId === deck.id ? lastDeckPath : null;
           const st = path?.steps[path.current];
@@ -27,7 +27,7 @@
         act("Settings", () => showSettings());
         const theme = document.documentElement.dataset.theme;
         act(theme === "dark" ? "Switch to light mode" : "Switch to dark mode", () => { const v = theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = v; lsSet("theme", v); const s = $("#theme-select"); if (s) s.value = v; });
-        if (deck && q) getFolderCards(deck.id).forEach((c) => out.push({ sec: `In ${deck.name}`, label: c.name, hint: isMaybe(deck.id, c.id) ? "maybeboard" : "", run: () => { go("saved"); showDetail(c); } }));
+        if (deck && q) getFolderCards(deck.id).forEach((c) => out.push({ sec: `In ${deck.name}`, label: c.name, hint: isMaybe(deck.id, c.id) ? "Maybe" : "", run: () => { go("saved"); showDetail(c); } }));
         const ql = q.toLowerCase();
         let hits = !ql ? out.filter((x) => x.sec !== `In ${deck?.name}`) : out.filter((x) => x.label.toLowerCase().includes(ql))
           .sort((a, b) => (b.label.toLowerCase().startsWith(ql) - a.label.toLowerCase().startsWith(ql)));

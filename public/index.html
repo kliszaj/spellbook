@@ -89,8 +89,8 @@
     <div class="gf-sheet-scrim" id="gf-sheet-scrim" hidden></div>
     <div class="gf-sheet" id="gf-sheet" hidden><span class="gf-grab"></span><div id="gf-sheet-card"></div><div class="gf-sheet-acts"><button class="gf-btn ghost" type="button" id="gf-sheet-close">Keep in hand</button><button class="gf-btn" type="button" id="gf-sheet-play">Play</button></div></div>
   </div>
-  <div class="mb-float" id="mb-float" hidden role="dialog" aria-label="Maybeboard window">
-    <div class="mb-float-h" id="mb-float-h"><span>Maybeboard</span><button class="mb-icon" type="button" id="mb-dock" title="Dock in the Focus panel" aria-label="Dock the maybeboard"><i data-icon="panel-right"></i></button></div>
+  <div class="mb-float" id="mb-float" hidden role="dialog" aria-label="Maybe window">
+    <div class="mb-float-h" id="mb-float-h"><span>Maybe</span><button class="mb-icon" type="button" id="mb-dock" title="Dock" aria-label="Dock the Maybe list"><i data-icon="panel-right"></i></button></div>
     <div class="mb-float-body" id="mb-float-body"></div>
   </div>
   <main>
@@ -318,8 +318,8 @@
 
       <aside class="detail-panel empty" id="detail-panel" aria-label="Card details">
         <div class="detail-header">
-          <span class="detail-header-title">Focus</span>
-          <button class="panel-toggle" id="detail-collapse-btn" title="Collapse focus" aria-label="Collapse focus" aria-expanded="true"><i data-icon="chevron-right"></i></button>
+          <span class="detail-header-title">Card</span>
+          <button class="panel-toggle" id="detail-collapse-btn" title="Hide card panel" aria-label="Hide card panel" aria-expanded="true"><i data-icon="chevron-right"></i></button>
         </div>
         <div class="focus-card-pane" id="focus-card-pane">
         <div class="detail-empty">
@@ -328,7 +328,7 @@
           <span>Price, rules text and what you own</span>
           <ul class="detail-tips">
             <li><i data-icon="ellipsis"></i>Right-click a card to pin, maybe, or mark owned</li>
-            <li><i>⇄</i>View Swaps finds cheaper cards you own</li>
+            <li><i>⇄</i>Cheaper swaps finds cards you own that could replace it</li>
             <li><i>/</i>Press <kbd>/</kbd> to filter the cards</li>
           </ul>
         </div>
@@ -349,24 +349,24 @@
             <div class="card-actions">
               <button id="detail-save-btn">Save</button>
               <button id="detail-flip-btn" style="display:none">Flip</button>
-              <button id="detail-maybe-btn" style="display:none">Mark as Maybe</button>
+              <button id="detail-maybe-btn" style="display:none">Move to Maybe</button>
               <button id="detail-combos-btn" style="display:none">Combos</button>
               <button id="detail-edhrec-btn" style="display:none">EDHREC</button>
-              <button id="detail-swaps-btn" style="display:none">View Swaps</button>
+              <button id="detail-swaps-btn" style="display:none">Cheaper swaps</button>
               <button id="detail-download-btn" title="Save the print-resolution image for proxies">Download</button>
               <button id="detail-scryfall-btn">Scryfall</button>
             </div>
           </div>
         </div>
         </div>
-        <div class="focus-split" id="focus-split" role="separator" aria-orientation="horizontal" aria-label="Resize card and maybeboard" tabindex="0"><i></i></div>
-        <section class="mb-pane" id="mb-pane" aria-label="Maybeboard">
+        <div class="focus-split" id="focus-split" role="separator" aria-orientation="horizontal" aria-label="Resize card and Maybe list" tabindex="0"><i></i></div>
+        <section class="mb-pane" id="mb-pane" aria-label="Maybe">
           <div class="mb-head" id="mb-head" title="Drag onto the card to swap their order">
             <span class="mb-grip" aria-hidden="true">⠿</span>
-            <span class="mb-title">Maybeboard <b id="mb-count">0</b></span>
+            <span class="mb-title">Maybe <b id="mb-count">0</b></span>
             <span class="mb-total" id="mb-total"></span>
-            <button class="mb-icon" type="button" id="mb-swap" title="Swap order" aria-label="Swap the card and maybeboard"><i data-icon="arrow-up-down"></i></button>
-            <button class="mb-icon" type="button" id="mb-pop" title="Pop out" aria-label="Pop out the maybeboard"><i data-icon="picture-in-picture-2"></i></button>
+            <button class="mb-icon" type="button" id="mb-swap" title="Swap order" aria-label="Swap the card and Maybe list"><i data-icon="arrow-up-down"></i></button>
+            <button class="mb-icon" type="button" id="mb-pop" title="Pop out" aria-label="Pop out the Maybe list"><i data-icon="picture-in-picture-2"></i></button>
           </div>
           <div class="mb-list" id="mb-list"></div>
         </section>
@@ -504,7 +504,7 @@
       <h2 id="gameplan-title">Game plan</h2>
       <label for="gameplan-input">Paste the deck's primer or describe how it wins</label>
       <textarea id="gameplan-input" rows="14"></textarea>
-      <small class="settings-help"><span id="gameplan-count">0</span> / 20,000 characters · View Swaps uses this to judge replacements for this deck.</small>
+      <small class="settings-help"><span id="gameplan-count">0</span> / 20,000 characters · Cheaper swaps uses this to judge replacements for this deck.</small>
       <div class="modal-actions">
         <button class="btn-cancel" id="gameplan-cancel" data-modal-close type="button">Cancel</button>
         <button class="btn-save" id="gameplan-save" type="button">Save</button>
@@ -550,8 +550,8 @@
   <div class="context-menu" id="card-context-menu">
     <button class="ctx-item" data-act="details">Details</button>
     <button class="ctx-item" data-act="commander" style="display:none">Set as commander</button>
-    <button class="ctx-item" data-act="maybe" style="display:none">Mark as Maybe</button>
-    <button class="ctx-item" data-act="pin" style="display:none">Pin (keep)</button>
+    <button class="ctx-item" data-act="maybe" style="display:none">Move to Maybe</button>
+    <button class="ctx-item" data-act="pin" style="display:none">Keep when cutting</button>
     <button class="ctx-item danger" data-act="remove" style="display:none">Remove from deck</button>
     <button class="ctx-item" data-act="owned" style="display:none">Mark as owned</button>
   </div>

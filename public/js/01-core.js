@@ -511,7 +511,7 @@
     detailCollapseBtn.addEventListener("click", () => togglePanel($(".detail-panel"), "detail-collapsed", () => {
       const collapsed = appShell.classList.contains("detail-collapsed");
       detailCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
-      detailCollapseBtn.title = collapsed ? "Expand focus" : "Collapse focus";
+      detailCollapseBtn.title = collapsed ? "Show card panel" : "Hide card panel";
       detailCollapseBtn.setAttribute("aria-label", detailCollapseBtn.title);
       detailCollapseBtn.innerHTML = collapsed
         ? icon("chevron-left")
