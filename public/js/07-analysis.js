@@ -2201,7 +2201,6 @@
     }
 
     function afSetupHtml() {
-      const tg = (key, label, help) => `<div class="af-tg${afOpts[key] ? " on" : ""}" role="switch" tabindex="0" aria-checked="${afOpts[key]}" data-af-tg="${key}"><span class="af-sw"></span><span>${label}<small>${help}</small></span></div>`;
       const strategy = afCtx.themes.filter((t) => !/companion/i.test(t.slug)).slice(0, 14);
       const restrict = afCtx.themes.filter((t) => /companion/i.test(t.slug));
       const allowGc = (deckBracket[afCtx.folderId] || 2) >= 3;
@@ -2215,8 +2214,12 @@
             <label class="af-field">Max per card (optional)<span class="af-money"><span>€</span><input id="af-cap" type="number" min="0" step="1" value="${esc(String(afOpts.cap))}" placeholder="no cap"></span></label>
           </div></div>
         <div class="af-sec"><div class="da-h">Options</div><div class="af-toggles">
-          ${tg("ownedFirst", "Use my collection first", "Cards you own count as free and are picked before others.")}
-          ${tg("onlyOwned", "Only cards I own", "Fill only from your collection; slots it can't fill stay open.")}
+          ${(() => {
+            const src = afOpts.onlyOwned ? "only" : afOpts.ownedFirst ? "first" : "any";
+            const opt = (v, label) => `<button type="button" role="radio" aria-checked="${src === v}" tabindex="${src === v ? 0 : -1}" data-af-src="${v}">${label}</button>`;
+            const help = { any: "Any card can be picked; your collection gets no preference.", first: "Cards you own count as free and are picked before others.", only: "Only cards from your collection; slots it can't fill stay open." }[src];
+            return `<div class="af-src"><span class="af-src-l" id="af-src-l">Cards to use</span><div class="seg-control" role="radiogroup" aria-labelledby="af-src-l">${opt("any", "Any cards")}${opt("first", "Mine first")}${opt("only", "Only mine")}</div><small>${help}</small></div>`;
+          })()}
           <div class="da2-vsub">${allowGc ? "Bracket 3 deck: up to 3 Game Changers in total." : "No Game Changers, so the deck stays bracket 2."}</div>
         </div></div>
       </div>`;
@@ -2330,8 +2333,8 @@
         renderAutofill();
         return;
       }
-      const tg = t.closest("[data-af-tg]");
-      if (tg) { afOpts[tg.dataset.afTg] = !afOpts[tg.dataset.afTg]; renderAutofill(); return; }
+      const src = t.closest("[data-af-src]");
+      if (src) { const v = src.dataset.afSrc; afOpts.onlyOwned = v === "only"; afOpts.ownedFirst = v !== "any"; renderAutofill(); dlg.querySelector(`[data-af-src="${v}"]`)?.focus(); return; }
       const go = t.closest("[data-af-go]");
       if (go) { if (go.dataset.afGo === "preview") previewAutofill(); else { afCtx.stage = "setup"; renderAutofill(); } return; }
       const step = t.closest("[data-af-step]");

@@ -499,7 +499,7 @@
     }
 
     let pendingUploadBinder = null; // binder-name override for the next CSV upload
-    $("#collection-upload-btn").addEventListener("click", () => { pendingUploadBinder = null; $("#collection-file").click(); });
+    $("#collection-upload-btn")?.addEventListener("click", () => { pendingUploadBinder = null; $("#collection-file").click(); });
 
     // Binders panel (side menu, Collection tab): filter by binder, upload a CSV, or upload a
     // CSV into a new named binder. Replaces the binder dropdown on the sort row.

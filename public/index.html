@@ -134,8 +134,10 @@
         <div class="m-ctx-row"><button class="m-ctx" id="m-ctx" type="button"><span id="m-ctx-icon"></span><span class="m-ctx-label" id="m-ctx-label"></span><span class="m-ctx-count" id="m-ctx-count"></span><span class="m-ctx-caret" aria-hidden="true">▾</span></button><button class="m-ctx-add" id="m-ctx-add" type="button" aria-label="New deck" hidden>+</button></div>
         <div class="search-content" id="search-content">
           <div class="search-section">
-            <div class="color-identity">
-              <div class="color-toggles">
+            <div class="search-bar has-colors">
+              <span class="search-edge-light" aria-hidden="true"></span>
+              <textarea id="search-input" rows="1" placeholder="What spells are you looking for?" autofocus></textarea>
+              <div class="color-toggles inline-colors" role="group" aria-label="Colour identity">
                 <button class="color-toggle" data-color="w" title="White" aria-label="White" aria-pressed="false"></button>
                 <button class="color-toggle" data-color="u" title="Blue" aria-label="Blue" aria-pressed="false"></button>
                 <button class="color-toggle" data-color="b" title="Black" aria-label="Black" aria-pressed="false"></button>
@@ -143,11 +145,7 @@
                 <button class="color-toggle" data-color="g" title="Green" aria-label="Green" aria-pressed="false"></button>
                 <button class="color-toggle" data-color="c" title="Colorless only" aria-label="Colorless only" aria-pressed="false"></button>
               </div>
-              <span class="identity-display" id="identity-display" aria-live="polite"></span>
-            </div>
-            <div class="search-bar">
-              <span class="search-edge-light" aria-hidden="true"></span>
-              <textarea id="search-input" rows="1" placeholder="What spells are you looking for?" autofocus></textarea>
+              <span class="identity-display" id="identity-display" aria-live="polite" hidden></span>
               <button class="ai-search-toggle" id="ai-search-toggle" type="button" title="Force AI web search" aria-label="Force AI web search" aria-pressed="false"><i data-icon="sparkles"></i></button>
               <button id="search-btn">Search</button>
             </div>
@@ -156,9 +154,14 @@
               <span class="query-label">Searching</span>
               <div class="query-chips" id="query-chips" role="group" aria-label="Search conditions: switch one off to widen the search"></div>
               <code id="query-text" hidden></code>
-              <button id="query-code-btn" type="button" title="Show the Scryfall query" aria-label="Show the Scryfall query" aria-pressed="false"><i data-icon="code"></i></button>
-              <button id="copy-query-btn" type="button" title="Copy the full query" aria-label="Copy the full query"><i data-icon="copy"></i></button>
-              <button id="open-scryfall-btn" type="button" title="Open on Scryfall" aria-label="Open on Scryfall"><i data-icon="external-link"></i></button>
+              <div class="query-more">
+                <button id="query-more-btn" type="button" title="Query tools" aria-label="Query tools" aria-haspopup="menu" aria-expanded="false"><i data-icon="ellipsis"></i></button>
+                <div class="query-menu" id="query-menu" role="menu" hidden>
+                  <button id="query-code-btn" type="button" role="menuitemcheckbox" aria-pressed="false"><i data-icon="code"></i><span>Show the Scryfall query</span></button>
+                  <button id="copy-query-btn" type="button" role="menuitem"><i data-icon="copy"></i><span>Copy the query</span></button>
+                  <button id="open-scryfall-btn" type="button" role="menuitem"><i data-icon="external-link"></i><span>Open on Scryfall</span></button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -289,7 +292,6 @@
           <div class="filter-drawer" id="collection-drawer" hidden aria-label="Filters"></div>
           <div class="collection-header">
             <div class="collection-stats" id="collection-stats"></div>
-            <button class="export-btn" id="collection-upload-btn" type="button">Upload CSV</button>
             <input type="file" id="collection-file" accept=".csv,text/csv" hidden>
           </div>
           <div class="collection-swaps-status" id="collection-swaps-status"></div>

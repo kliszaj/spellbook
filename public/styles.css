@@ -2848,7 +2848,7 @@
     .search-bar .inline-colors .color-toggle .mana-glyph { width: 14px; height: 14px; }
     @media (max-width: 600px) {
       .search-bar.has-colors { flex-wrap: wrap; padding-bottom: 8px; }
-      .search-bar.has-colors input { flex-basis: 100%; }
+      .search-bar.has-colors input, .search-bar.has-colors textarea { flex-basis: 100%; }
     }
 
     /* ── Filters button, active-filter pills, drawer ── */
@@ -3017,3 +3017,17 @@
     .section-switch.dragging button[aria-pressed="false"] { box-shadow: inset 0 0 0 2px #1F6FEB; background: var(--c-bg-e5efff); color: var(--c-text-1f6feb); }
     .section-switch button.drop-on { background: #1F6FEB !important; color: #fff !important; }
     .maybe-empty { grid-column: 1 / -1; padding: 36px 20px; border: 1.5px dashed var(--c-line-r31-29-25-0-16); border-radius: 14px; text-align: center; color: var(--c-text-807b72); font-size: 13.5px; line-height: 1.5; }
+
+    /* ── Search: query tools in one menu ── */
+    .query-more { position: relative; display: inline-flex; }
+    .query-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 220px; padding: 6px; display: grid; gap: 2px; background: var(--c-bg-fffefa); border: 1px solid var(--c-line-r31-29-25-0-14); border-radius: 12px; box-shadow: 0 16px 40px -18px var(--c-line-r28-24-18-0-45); }
+    .query-menu[hidden] { display: none; }
+    .query-display .query-menu button { display: flex; align-items: center; gap: 10px; width: 100%; height: auto; border: 0; border-radius: 8px; padding: 8px 10px; background: none; font: inherit; font-size: 13px; font-weight: 550; color: var(--c-text-181715); text-align: left; cursor: pointer; }
+    .query-display .query-menu button:hover, .query-display .query-menu button:focus-visible { background: var(--c-bg-f2efe8); outline: none; }
+    .query-display .query-menu button svg { width: 15px; height: 15px; color: var(--c-text-6d685f); }
+    .query-display .query-menu button[aria-pressed="true"] svg { color: var(--c-text-1f6feb); }
+
+    /* ── Autofill: one "Cards to use" choice ── */
+    .af-src { display: grid; gap: 6px; justify-items: start; }
+    .af-src-l { font-size: 12.5px; font-weight: 650; color: var(--c-text-2f2c26); }
+    .af-src small { font-size: 12px; color: var(--c-text-8c867a); }

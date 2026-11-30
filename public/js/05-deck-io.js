@@ -250,6 +250,20 @@
       try { await searchScryfall(null, state.nextPage); } finally { loadMoreBtn.disabled = false; }
     });
 
+    (() => {
+      const btn = $("#query-more-btn"), menu = $("#query-menu");
+      const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+      btn.addEventListener("click", (e) => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); if (open) menu.querySelector("button")?.focus(); });
+      menu.addEventListener("keydown", (e) => {
+        const items = [...menu.querySelectorAll("button")];
+        const i = items.indexOf(document.activeElement);
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); }
+      });
+      // Copy keeps the menu open long enough to show "Copied"; the others close it.
+      menu.addEventListener("click", (e) => { if (!e.target.closest("#copy-query-btn")) setTimeout(close, 0); });
+      document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".query-more")) close(); });
+    })();
     $("#copy-query-btn").addEventListener("click", async () => {
       const btn = $("#copy-query-btn");
       const ok = await copyText(state.currentQuery);
