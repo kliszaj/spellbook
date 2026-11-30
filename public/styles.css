@@ -1164,8 +1164,8 @@
 
     .modal-actions .btn-save { background: var(--c-bg-1a1a1a); color: #fff; }
     .modal-actions .btn-save:hover { background: var(--c-bg-333); }
-    .modal-actions .btn-cancel { background: var(--c-bg-f0f0ee); color: var(--c-text-555); }
-    .modal-actions .btn-cancel:hover { background: var(--c-bg-e8e8e6); }
+    .modal-actions .btn-cancel { background: var(--c-bg-f2efe8); color: var(--c-text-34312b); }
+    .modal-actions .btn-cancel:hover { background: var(--c-bg-eceae2); }
 
     /* ── Right-side card focus ── */
     .detail-panel {
@@ -2938,3 +2938,37 @@
     .add-to-deck svg { width: 14px; height: 14px; }
     .mb-acts svg { width: 13px; height: 13px; }
     .filter-pill button svg { width: 11px; height: 11px; }
+
+    /* ── Settings: one row per setting, segmented choices, models tucked under Advanced ── */
+    .modal { max-height: calc(100dvh - 32px); overflow-y: auto; }
+    #settings-modal .modal { max-width: 500px; }
+    #settings-modal .settings-grid { gap: 14px; }
+    .settings-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 6px 12px; }
+    .settings-row.stacked { align-items: start; }
+    .settings-row.stacked .settings-label { padding-top: 10px; }
+    .settings-row.stacked .settings-help { grid-column: 2; margin: 0; }
+    .modal .settings-label { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--c-text-8c867a); }
+    .settings-value { font-size: 13.5px; color: var(--c-text-2f2c26); font-variant-numeric: tabular-nums; }
+    .modal .settings-row input { margin: 0; }
+    .settings-provider-card[hidden] { display: none; }
+    .settings-provider-card h3 { margin-bottom: 8px; font-size: 13px; }
+    .settings-provider-card input { margin-bottom: 6px !important; }
+    .settings-provider-card .settings-help { margin: 0; }
+    .settings-advanced { border-top: 1px solid var(--c-line-r31-29-25-0-10); padding-top: 10px; }
+    .settings-advanced summary { cursor: pointer; font-size: 13px; font-weight: 650; color: var(--c-text-57524a); list-style-position: inside; }
+    .settings-advanced[open] summary { margin-bottom: 10px; }
+    .seg-control { display: inline-flex; justify-self: start; padding: 3px; gap: 2px; border-radius: 10px; background: var(--c-bg-f2efe8); border: 1px solid var(--c-line-r31-29-25-0-1); }
+    .seg-control button { border: 0; background: none; padding: 6px 14px; border-radius: 7px; font: inherit; font-size: 13px; font-weight: 600; color: var(--c-text-6d685f); cursor: pointer; }
+    .seg-control button:hover { color: var(--c-text-181715); }
+    .seg-control button[aria-checked="true"] { background: var(--c-bg-fffefa); color: var(--c-text-181715); box-shadow: 0 1px 3px var(--c-line-r0-0-0-0-15); }
+    .seg-control button:focus-visible { outline: 2px solid #1F6FEB; outline-offset: 1px; }
+
+    /* ── "Connect an AI provider" ask ── */
+    .key-modal { max-width: 400px !important; display: grid; gap: 12px; justify-items: center; text-align: center; }
+    .key-modal h2 { margin: 0 !important; }
+    .key-ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--c-bg-e5efff); color: var(--c-text-1f6feb); }
+    .key-ic svg { width: 22px; height: 22px; }
+    .key-why { margin: 0; color: var(--c-text-6d685f); font-size: 13.5px; line-height: 1.45; }
+    .key-modal input { width: 100%; margin: 0 !important; }
+    .key-modal .import-status { margin: 0; min-height: 16px; }
+    .key-modal .modal-actions { width: 100%; }

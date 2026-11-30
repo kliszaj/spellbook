@@ -379,26 +379,51 @@
     <div class="modal">
       <h2 id="settings-title">Settings</h2>
       <div class="settings-grid">
-        <div>
-          <label for="theme-select">Appearance</label>
-          <select id="theme-select">
+        <div class="settings-row">
+          <span class="settings-label" id="theme-label">Appearance</span>
+          <div class="seg-control" role="radiogroup" aria-labelledby="theme-label" id="theme-seg">
+            <button type="button" role="radio" data-value="light">Light</button>
+            <button type="button" role="radio" data-value="system">System</button>
+            <button type="button" role="radio" data-value="dark">Dark</button>
+          </div>
+          <select id="theme-select" hidden aria-hidden="true" tabindex="-1">
             <option value="light">Light</option>
             <option value="dark">Dark</option>
-            <option value="system">Match the device</option>
+            <option value="system">System</option>
           </select>
         </div>
-        <div>
-          <label for="preferred-ai-provider">Preferred AI provider</label>
-          <select id="preferred-ai-provider">
+        <div class="settings-row">
+          <span class="settings-label" id="ai-label">AI</span>
+          <div class="seg-control" role="radiogroup" aria-labelledby="ai-label" id="ai-seg">
+            <button type="button" role="radio" data-value="anthropic">Anthropic</button>
+            <button type="button" role="radio" data-value="openai">OpenAI</button>
+          </div>
+          <select id="preferred-ai-provider" hidden aria-hidden="true" tabindex="-1">
             <option value="anthropic">Anthropic</option>
             <option value="openai">OpenAI</option>
           </select>
         </div>
-        <div class="settings-provider-card">
-          <h3>Anthropic <span class="settings-status" id="anthropic-key-status">Not set</span></h3>
-          <label for="anthropic-api-key-input">Anthropic API key</label>
-          <input type="password" id="anthropic-api-key-input" placeholder="sk-ant-...">
-          <small class="settings-help">Leave blank to keep the saved key. Environment variables override stored keys.</small>
+        <div class="settings-provider-card" data-provider="anthropic">
+          <h3><span>Anthropic API key</span> <span class="settings-status" id="anthropic-key-status">Not set</span></h3>
+          <input type="password" id="anthropic-api-key-input" placeholder="sk-ant-..." aria-label="Anthropic API key" autocomplete="off">
+          <small class="settings-help">Leave blank to keep the saved key. A key set on the server overrides this one.</small>
+        </div>
+        <div class="settings-provider-card" data-provider="openai" hidden>
+          <h3><span>OpenAI API key</span> <span class="settings-status" id="openai-key-status">Not set</span></h3>
+          <input type="password" id="openai-api-key-input" placeholder="sk-proj-..." aria-label="OpenAI API key" autocomplete="off">
+          <small class="settings-help">Leave blank to keep the saved key. A key set on the server overrides this one.</small>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">This month</span>
+          <span class="settings-value" id="settings-spend">—</span>
+        </div>
+        <div class="settings-row stacked">
+          <label class="settings-label" for="playmat-url-input">Playmat</label>
+          <input type="url" id="playmat-url-input" placeholder="https://10.0.0.240:8443" autocomplete="off" spellcheck="false">
+          <small class="settings-help">Your Playmat server. "Play in Playmat" on a deck opens it there. Leave blank to turn it off.</small>
+        </div>
+        <details class="settings-advanced">
+          <summary>Advanced</summary>
           <label for="anthropic-model-input">Anthropic model</label>
           <select id="anthropic-model-input">
             <option value="claude-sonnet-5-5">Claude Sonnet 5.5 · recommended ($2 / $10)</option>
@@ -407,28 +432,35 @@
             <option value="claude-haiku-4-5">Claude Haiku 4.5 · cheapest ($1 / $5)</option>
             <option value="claude-sonnet-5">Claude Sonnet 5 · previous</option>
           </select>
-        </div>
-        <div class="settings-provider-card">
-          <h3>OpenAI <span class="settings-status" id="openai-key-status">Not set</span></h3>
-          <label for="openai-api-key-input">OpenAI API key</label>
-          <input type="password" id="openai-api-key-input" placeholder="sk-proj-...">
-          <small class="settings-help">Stored in the appdata folder for this Spellbook container when pasted here.</small>
           <label for="openai-model-input">OpenAI model</label>
           <select id="openai-model-input">
             <option value="gpt-6.1-sol">GPT-6.1 Sol · recommended ($2 / $10)</option>
             <option value="gpt-6-astra">GPT-6 Astra · flagship ($10 / $50)</option>
             <option value="gpt-6-luna">GPT-6 Luna · cheapest ($0.10 / $0.50)</option>
           </select>
-        </div>
-        <div>
-          <label for="playmat-url-input">Playmat address</label>
-          <input type="url" id="playmat-url-input" placeholder="https://10.0.0.240:8443" autocomplete="off" spellcheck="false">
-          <small class="settings-help">Your Playmat server. "Play in Playmat" on a deck opens it there, ready to import. Leave blank to turn it off.</small>
-        </div>
+        </details>
       </div>
       <div class="modal-actions">
         <button class="btn-cancel" id="settings-cancel" data-modal-close>Cancel</button>
         <button class="btn-save" id="settings-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="key-modal" role="dialog" aria-modal="true" aria-labelledby="key-title">
+    <div class="modal key-modal">
+      <div class="key-ic" aria-hidden="true"><i data-icon="key-round"></i></div>
+      <h2 id="key-title">Connect an AI provider</h2>
+      <p class="key-why" id="key-why">This needs an AI key.</p>
+      <div class="seg-control" role="radiogroup" aria-label="AI provider" id="key-seg">
+        <button type="button" role="radio" data-value="anthropic">Anthropic</button>
+        <button type="button" role="radio" data-value="openai">OpenAI</button>
+      </div>
+      <input type="password" id="key-input" autocomplete="off" aria-label="API key">
+      <div class="import-status" id="key-status"></div>
+      <div class="modal-actions">
+        <button class="btn-cancel" type="button" id="key-cancel" data-modal-close>Not now</button>
+        <button class="btn-save" type="button" id="key-connect">Connect</button>
       </div>
     </div>
   </div>

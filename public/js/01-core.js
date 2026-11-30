@@ -287,7 +287,6 @@
       } catch (err) {
         console.warn(err);
       }
-      if (!state.hasApiKey) showSettings();
     }
 
     function applyApiSettings(data) {
@@ -352,7 +351,15 @@
     function showSettings() {
       const settings = state.aiSettings || {};
       const providers = settings.providers || {};
-      $("#preferred-ai-provider").value = settings.preferredAiProvider || "anthropic";
+      const provider = settings.preferredAiProvider || "anthropic";
+      $("#preferred-ai-provider").value = provider;
+      setSeg($("#ai-seg"), provider);
+      showProviderCard(provider);
+      setSeg($("#theme-seg"), $("#theme-select").value || "light");
+      $("#settings-spend").textContent = "…";
+      fetch("/api/swaps/status").then((r) => (r.ok ? r.json() : null)).then((st) => {
+        $("#settings-spend").textContent = st ? `$${(st.spend?.monthUsd || 0).toFixed(2)} spent on AI` : "—";
+      }).catch(() => { $("#settings-spend").textContent = "—"; });
       $("#anthropic-api-key-input").value = "";
       $("#openai-api-key-input").value = "";
       $("#playmat-url-input").value = settings.playmatUrl || "";
@@ -363,6 +370,64 @@
       $("#settings-modal").classList.add("visible");
     }
     function hideSettings() { $("#settings-modal").classList.remove("visible"); }
+
+    // ── Segmented controls (Settings, key dialog): radio-like button groups ──
+    function wireSeg(seg, onPick) {
+      seg.querySelectorAll("[data-value]").forEach((b) => b.addEventListener("click", () => { setSeg(seg, b.dataset.value); onPick(b.dataset.value); }));
+      seg.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        const btns = [...seg.querySelectorAll("[data-value]")];
+        const i = btns.findIndex((b) => b.getAttribute("aria-checked") === "true");
+        const next = btns[(i + (e.key === "ArrowRight" ? 1 : btns.length - 1)) % btns.length];
+        e.preventDefault(); next.click(); next.focus();
+      });
+    }
+    function setSeg(seg, value) {
+      seg.querySelectorAll("[data-value]").forEach((b) => {
+        const on = b.dataset.value === value;
+        b.setAttribute("aria-checked", String(on));
+        b.tabIndex = on ? 0 : -1;
+      });
+    }
+    // Settings shows only the chosen provider's key; the other is one click away.
+    function showProviderCard(provider) {
+      document.querySelectorAll("#settings-modal .settings-provider-card").forEach((c) => { c.hidden = c.dataset.provider !== provider; });
+    }
+    wireSeg($("#ai-seg"), (v) => { $("#preferred-ai-provider").value = v; showProviderCard(v); });
+    wireSeg($("#theme-seg"), (v) => { const sel = $("#theme-select"); sel.value = v; sel.dispatchEvent(new Event("change")); });
+
+    // ── Ask for a key at the moment a feature needs one (instead of opening Settings on launch) ──
+    let keyAskThen = null;
+    const KEY_PLACEHOLDER = { anthropic: "Paste your Anthropic key (sk-ant-…)", openai: "Paste your OpenAI key (sk-proj-…)" };
+    function askForKey(why, then) {
+      keyAskThen = then || null;
+      const provider = state.aiSettings?.preferredAiProvider || "anthropic";
+      $("#key-why").textContent = why;
+      setSeg($("#key-seg"), provider);
+      $("#key-input").value = "";
+      $("#key-input").placeholder = KEY_PLACEHOLDER[provider];
+      $("#key-status").textContent = "";
+      $("#key-modal").classList.add("visible");
+      requestAnimationFrame(() => $("#key-input").focus());
+    }
+    wireSeg($("#key-seg"), (v) => { $("#key-input").placeholder = KEY_PLACEHOLDER[v]; $("#key-input").focus(); });
+    function closeKeyAsk() { $("#key-modal").classList.remove("visible"); keyAskThen = null; }
+    $("#key-cancel").addEventListener("click", closeKeyAsk);
+    async function connectKey() {
+      const key = $("#key-input").value.trim();
+      const provider = $("#key-seg [aria-checked=true]")?.dataset.value || "anthropic";
+      if (!key) { $("#key-status").textContent = "Paste a key first."; return; }
+      $("#key-connect").disabled = true;
+      $("#key-status").textContent = "Connecting…";
+      await saveApiSettings({ preferredAiProvider: provider, [provider === "openai" ? "openaiApiKey" : "anthropicApiKey"]: key }, { migrated: true });
+      $("#key-connect").disabled = false;
+      if (!state.hasApiKey) { $("#key-status").textContent = "That key didn't work. Check it and try again."; return; }
+      const then = keyAskThen;
+      closeKeyAsk();
+      if (then) then();
+    }
+    $("#key-connect").addEventListener("click", connectKey);
+    $("#key-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); connectKey(); } });
 
     // Search
     function autoSizeSearchInput() {

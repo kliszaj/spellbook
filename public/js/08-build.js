@@ -637,7 +637,7 @@
     // EDHREC loading) may have replaced the panel — and with it those elements — while
     // this was in flight.
     async function reviewDeckWithAI(cards, folderId, commander, winConditions) {
-      if (!state.hasApiKey) return showSettings();
+      if (!state.hasApiKey) return askForKey("The AI review needs an AI key.", () => reviewDeckWithAI(cards, folderId, commander, winConditions));
       if (daReviewInFlight.has(folderId)) return; // this deck's review is already running — ignore the click
       daReviewInFlight.add(folderId);
       rerenderDeckAnalysisIfActive(folderId); // paint the disabled "Analyzing…" button + pending note now

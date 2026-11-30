@@ -427,10 +427,8 @@
         });
         el.appendChild(btn);
       }
-      const spend = document.createElement("span");
-      spend.className = "swaps-spend";
-      spend.textContent = `AI spend this month: $${(st.spend?.monthUsd || 0).toFixed(2)}`;
-      el.appendChild(spend);
+      // "Ready" needs no banner: it only shows while swaps are being prepared or need attention.
+      if (st.phase === "ready" && st.aiAvailable) el.textContent = "";
       if ((st.phase === "profiling" || st.phase === "embedding") && state.activeTab === "collection") {
         swapsStatusTimer = setTimeout(refreshSwapsStatus, 2000);
       }

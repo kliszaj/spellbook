@@ -165,7 +165,6 @@
     async function doSearch() {
       const query = searchInput.value.trim();
       if (!query) return;
-      if (!state.hasApiKey) return showSettings();
 
       // The button stays enabled while searching — clicking (or Enter) mid-search
       // starts a new run that supersedes this one: startSearchRun() aborts the old
@@ -223,6 +222,12 @@
         }
 
         let data = getCachedTranslate(query, ci, forceAiSearch);
+        if (!data && !state.hasApiKey) {
+          // Card names work without AI; anything else needs a key. Ask now, then run the search.
+          hideStatus();
+          askForKey("Searching by description needs an AI key. Card names work without one.", () => doSearch());
+          return;
+        }
         if (!data) {
           const res = await fetch("/api/translate", {
             method: "POST",
