@@ -329,16 +329,22 @@
     function positionPopover(anchorEl) {
       if (!anchorEl) return;
       const r = anchorEl.getBoundingClientRect();
-      const pw = savePopover.offsetWidth || 230;
-      const ph = savePopover.offsetHeight || 200;
       const vw = document.documentElement.clientWidth;
       const vh = document.documentElement.clientHeight;
-      let left = Math.min(r.right - pw, vw - pw - 8);
-      left = Math.max(8, left);
-      let top = r.bottom + 6;
-      if (top + ph + 8 > vh) top = Math.max(8, r.top - ph - 6);
+      // The floating Adding-to bar's top edge is the bottom of the usable screen.
+      const bar = document.querySelector(".build-target:not([hidden])");
+      const barTop = bar && getComputedStyle(bar).position === "fixed" && bar.offsetParent !== null ? bar.getBoundingClientRect().top : vh;
+      const floor = Math.min(vh, barTop) - 8;
+      const below = floor - (r.bottom + 6);
+      const above = r.top - 6 - 8;
+      const useBelow = below >= 260 || below >= above;
+      savePopover.style.maxHeight = Math.max(160, useBelow ? below : above) + "px";
+      const pw = savePopover.offsetWidth || 230;
+      const ph = savePopover.offsetHeight || 200;
+      const left = Math.max(8, Math.min(r.right - pw, vw - pw - 8));
+      const top = useBelow ? r.bottom + 6 : r.top - 6 - ph;
       savePopover.style.left = left + "px";
-      savePopover.style.top = top + "px";
+      savePopover.style.top = Math.max(8, top) + "px";
     }
 
     function closeSavePopover() {

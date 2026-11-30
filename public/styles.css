@@ -2364,7 +2364,8 @@
     /* ── Save-to-folder popover ── */
     .save-popover {
       position: fixed;
-      z-index: 300;
+      /* Above the phone card sheet (460), its context menu (470) and the Adding-to bar (350). */
+      z-index: 480;
       width: 230px;
       background: var(--c-bg-fff);
       border: 1px solid var(--c-line-ececea);
@@ -2375,7 +2376,9 @@
       font-size: 13px;
     }
 
-    .save-popover.visible { display: block; }
+    .save-popover.visible { display: flex; flex-direction: column; }
+    /* positionPopover sets max-height; only the deck list scrolls. */
+    .save-popover #pop-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
     .save-popover .pop-title {
       font-size: 11px;
