@@ -27,16 +27,16 @@
         <button class="tab-btn" data-tab="collection">Collection</button>
       </div>
       <div class="header-right">
-      <button class="cmdk-btn" id="cmdk-btn" type="button" title="Jump to a deck, card or action (Ctrl+K)" aria-label="Open the command palette"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="cmdk-hint">Jump to…</span><kbd id="cmdk-kbd">Ctrl K</kbd></button>
-      <button id="settings-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.36a1.7 1.7 0 0 0-1 .92l-.03.09a2 2 0 0 1-3.86 0l-.03-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.64 15a1.7 1.7 0 0 0-.92-1l-.09-.03a2 2 0 0 1 0-3.86l.09-.03A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.64a1.7 1.7 0 0 0 1-.92l.03-.09a2 2 0 0 1 3.86 0l.03.09a1.7 1.7 0 0 0 1 .92 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.36 9c.12.4.45.74.92 1l.09.03a2 2 0 0 1 0 3.86l-.09.03a1.7 1.7 0 0 0-.88 1.08Z"/></svg></button>
+      <button class="cmdk-btn" id="cmdk-btn" type="button" title="Jump to a deck, card or action (Ctrl+K)" aria-label="Open the command palette"><i data-icon="search"></i><span class="cmdk-hint">Jump to…</span><kbd id="cmdk-kbd">Ctrl K</kbd></button>
+      <button id="settings-btn" title="Settings" aria-label="Settings"><i data-icon="settings"></i></button>
       </div>
     </div>
   </header>
 
   <nav class="m-tabbar" aria-label="Sections">
-    <button class="tab-btn m-tab active" data-tab="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</button>
-    <button class="tab-btn m-tab" data-tab="saved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 21h11a1 1 0 0 0 1-1V7"/></svg>Decks</button>
-    <button class="tab-btn m-tab" data-tab="collection"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v16H4zM14 4h6v16h-6z"/></svg>Collection</button>
+    <button class="tab-btn m-tab active" data-tab="search"><i data-icon="search"></i>Search</button>
+    <button class="tab-btn m-tab" data-tab="saved"><i data-icon="layers"></i>Decks</button>
+    <button class="tab-btn m-tab" data-tab="collection"><i data-icon="library-big"></i>Collection</button>
   </nav>
   <div class="m-scrim" id="m-scrim"></div>
   <div class="m-sheet" id="m-sheet" role="dialog" aria-label="Choose"></div>
@@ -90,15 +90,15 @@
     <div class="gf-sheet" id="gf-sheet" hidden><span class="gf-grab"></span><div id="gf-sheet-card"></div><div class="gf-sheet-acts"><button class="gf-btn ghost" type="button" id="gf-sheet-close">Keep in hand</button><button class="gf-btn" type="button" id="gf-sheet-play">Play</button></div></div>
   </div>
   <div class="mb-float" id="mb-float" hidden role="dialog" aria-label="Maybeboard window">
-    <div class="mb-float-h" id="mb-float-h"><span>Maybeboard</span><button class="mb-icon" type="button" id="mb-dock" title="Dock in the Focus panel" aria-label="Dock the maybeboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button></div>
+    <div class="mb-float-h" id="mb-float-h"><span>Maybeboard</span><button class="mb-icon" type="button" id="mb-dock" title="Dock in the Focus panel" aria-label="Dock the maybeboard"><i data-icon="panel-right"></i></button></div>
     <div class="mb-float-body" id="mb-float-body"></div>
   </div>
   <main>
     <div class="app-shell" id="app-shell">
       <aside class="side-menu search-mode" id="side-menu" aria-label="Spellbook navigation">
         <div class="rail-header">
-          <span class="rail-icon-label" id="rail-icon" title="Recents" aria-label="Recents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg></span>
-          <button class="panel-toggle" id="nav-collapse-btn" title="Collapse recents" aria-label="Collapse recents" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <span class="rail-icon-label" id="rail-icon" title="Recents" aria-label="Recents"><i data-icon="history"></i></span>
+          <button class="panel-toggle" id="nav-collapse-btn" title="Collapse recents" aria-label="Collapse recents" aria-expanded="true"><i data-icon="chevron-left"></i></button>
         </div>
         <div class="rail-section workspace-section">
           <div class="rail-label">Workspace</div>
@@ -151,23 +151,23 @@
             <div class="search-bar">
               <span class="search-edge-light" aria-hidden="true"></span>
               <textarea id="search-input" rows="1" placeholder="What spells are you looking for?" autofocus></textarea>
-              <button class="ai-search-toggle" id="ai-search-toggle" type="button" title="Force AI web search" aria-label="Force AI web search" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg></button>
+              <button class="ai-search-toggle" id="ai-search-toggle" type="button" title="Force AI web search" aria-label="Force AI web search" aria-pressed="false"><i data-icon="sparkles"></i></button>
               <button id="search-btn">Search</button>
             </div>
-            <div class="query-repair" id="query-repair" role="status" hidden><span class="query-repair-ic" aria-hidden="true">✦</span><span id="query-repair-text"></span><button type="button" id="query-repair-undo">Use my exact wording</button></div>
+            <div class="query-repair" id="query-repair" role="status" hidden><span class="query-repair-ic" aria-hidden="true"><i data-icon="sparkles"></i></span><span id="query-repair-text"></span><button type="button" id="query-repair-undo">Use my exact wording</button></div>
             <div class="query-display" id="query-display">
               <span class="query-label">Searching</span>
               <div class="query-chips" id="query-chips" role="group" aria-label="Search conditions: switch one off to widen the search"></div>
               <code id="query-text" hidden></code>
-              <button id="query-code-btn" type="button" title="Show the Scryfall query" aria-label="Show the Scryfall query" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></button>
-              <button id="copy-query-btn" type="button" title="Copy the full query" aria-label="Copy the full query"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
-              <button id="open-scryfall-btn" type="button" title="Open on Scryfall" aria-label="Open on Scryfall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></button>
+              <button id="query-code-btn" type="button" title="Show the Scryfall query" aria-label="Show the Scryfall query" aria-pressed="false"><i data-icon="code"></i></button>
+              <button id="copy-query-btn" type="button" title="Copy the full query" aria-label="Copy the full query"><i data-icon="copy"></i></button>
+              <button id="open-scryfall-btn" type="button" title="Open on Scryfall" aria-label="Open on Scryfall"><i data-icon="external-link"></i></button>
             </div>
           </div>
 
           <div id="status" class="status" style="display:none"></div>
           <div class="ai-summary" id="ai-summary" style="display:none">
-            <span class="ai-badge"><svg class="spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>AI picks</span>
+            <span class="ai-badge"><i data-icon="sparkles" class="spark"></i>AI picks</span>
             <span class="ai-summary-text" id="ai-summary-text"></span>
           </div>
           <div class="combo-header" id="combo-header" style="display:none">
@@ -217,24 +217,24 @@
               <option value="eur">Price</option>
             </select>
             <button class="sort-dir-btn" id="saved-sort-dir" data-dir="asc" title="Ascending" aria-label="Ascending"></button>
-            <button class="export-btn filters-btn" id="saved-filters-btn" type="button" aria-expanded="false" aria-controls="saved-drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M7 12h10M10 18h4"/></svg><span>Filters</span><span class="filters-count" id="saved-filters-count" hidden></span></button>
+            <button class="export-btn filters-btn" id="saved-filters-btn" type="button" aria-expanded="false" aria-controls="saved-drawer"><i data-icon="list-filter"></i><span>Filters</span><span class="filters-count" id="saved-filters-count" hidden></span></button>
             <span class="view-switch" id="saved-view-switch" role="group" aria-label="Deck view">
-              <button type="button" data-view="cards" aria-pressed="true" title="Card images"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="9" rx="1"/><rect x="3" y="15" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/></svg><span>Cards</span></button>
-              <button type="button" data-view="list" aria-pressed="false" title="List by type, like EDHREC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>List</span></button>
+              <button type="button" data-view="cards" aria-pressed="true" title="Card images"><i data-icon="layout-grid"></i><span>Cards</span></button>
+              <button type="button" data-view="list" aria-pressed="false" title="List by type, like EDHREC"><i data-icon="list"></i><span>List</span></button>
             </span>
             <div class="filter-pills" id="saved-pills"></div>
             <div class="deck-io">
               <span class="view-showing" id="deck-showing"></span>
               <button class="export-btn" id="deck-gameplan-btn" type="button">Game plan</button>
               <button class="export-btn" id="saved-playmat-btn" title="Play in Playmat: opens this deck there, ready to import" aria-label="Play in Playmat" hidden>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                <i data-icon="play"></i>
               </button>
               <button class="export-btn" id="saved-import-btn" title="Import a card list into this deck" aria-label="Import card list">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <i data-icon="import"></i>
               </button>
               <div class="export-wrap">
               <button class="export-btn" id="saved-export-btn" title="Copy the visible cards as a Cardmarket list" aria-label="Export list" aria-haspopup="menu" aria-expanded="false">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <i data-icon="clipboard-copy"></i>
                 <span class="export-label">Export</span>
               </button>
               <div class="export-menu" id="saved-export-menu" role="menu" hidden>
@@ -246,7 +246,7 @@
           </div>
           <div class="filter-drawer" id="saved-drawer" hidden aria-label="Filters"></div>
           <div class="deck-start" id="deck-start" hidden>
-            <div class="deck-start-crown" aria-hidden="true">♛</div>
+            <div class="deck-start-crown" aria-hidden="true"><i data-icon="crown"></i></div>
             <h2 id="deck-start-title">Start with a commander</h2>
             <p id="deck-start-text">Every deck is built around its commander. Pick one and Spellbook can fill the rest from EDHREC, your collection and your budget.</p>
             <div class="deck-start-btns">
@@ -280,7 +280,7 @@
               <option value="eur">Price</option>
             </select>
             <button class="sort-dir-btn" id="collection-sort-dir" data-dir="asc" title="Ascending" aria-label="Ascending"></button>
-            <button class="export-btn filters-btn" id="collection-filters-btn" type="button" aria-expanded="false" aria-controls="collection-drawer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M7 12h10M10 18h4"/></svg><span>Filters</span><span class="filters-count" id="collection-filters-count" hidden></span></button>
+            <button class="export-btn filters-btn" id="collection-filters-btn" type="button" aria-expanded="false" aria-controls="collection-drawer"><i data-icon="list-filter"></i><span>Filters</span><span class="filters-count" id="collection-filters-count" hidden></span></button>
             <div class="filter-pills" id="collection-pills"></div>
             <span class="view-showing" id="collection-showing"></span>
             <select id="collection-binder" aria-label="Binder"></select>
@@ -319,15 +319,15 @@
       <aside class="detail-panel empty" id="detail-panel" aria-label="Card details">
         <div class="detail-header">
           <span class="detail-header-title">Focus</span>
-          <button class="panel-toggle" id="detail-collapse-btn" title="Collapse focus" aria-label="Collapse focus" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button class="panel-toggle" id="detail-collapse-btn" title="Collapse focus" aria-label="Collapse focus" aria-expanded="true"><i data-icon="chevron-right"></i></button>
         </div>
         <div class="focus-card-pane" id="focus-card-pane">
         <div class="detail-empty">
-          <div class="detail-ghost" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M3 15v4a2 2 0 0 0 2 2h4"/><circle cx="12" cy="12" r="3"/></svg></div>
+          <div class="detail-ghost" aria-hidden="true"><i data-icon="scan"></i></div>
           <strong>Click a card to inspect it</strong>
           <span>Price, rules text and what you own</span>
           <ul class="detail-tips">
-            <li><i>⋯</i>Right-click a card to pin, maybe, or mark owned</li>
+            <li><i data-icon="ellipsis"></i>Right-click a card to pin, maybe, or mark owned</li>
             <li><i>⇄</i>View Swaps finds cheaper cards you own</li>
             <li><i>/</i>Press <kbd>/</kbd> to filter the cards</li>
           </ul>
@@ -365,8 +365,8 @@
             <span class="mb-grip" aria-hidden="true">⠿</span>
             <span class="mb-title">Maybeboard <b id="mb-count">0</b></span>
             <span class="mb-total" id="mb-total"></span>
-            <button class="mb-icon" type="button" id="mb-swap" title="Swap order" aria-label="Swap the card and maybeboard">⇅</button>
-            <button class="mb-icon" type="button" id="mb-pop" title="Pop out" aria-label="Pop out the maybeboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></button>
+            <button class="mb-icon" type="button" id="mb-swap" title="Swap order" aria-label="Swap the card and maybeboard"><i data-icon="arrow-up-down"></i></button>
+            <button class="mb-icon" type="button" id="mb-pop" title="Pop out" aria-label="Pop out the maybeboard"><i data-icon="picture-in-picture-2"></i></button>
           </div>
           <div class="mb-list" id="mb-list"></div>
         </section>
@@ -495,13 +495,13 @@
   <!-- Enlarged card image (opened from the focus panel) -->
   <div class="card-lightbox" id="card-lightbox" hidden role="dialog" aria-modal="true" aria-label="Enlarged card">
     <img id="card-lightbox-img" src="" alt="">
-    <button type="button" class="card-lightbox-close" id="card-lightbox-close" aria-label="Close">×</button>
+    <button type="button" class="card-lightbox-close" id="card-lightbox-close" aria-label="Close"><i data-icon="x"></i></button>
   </div>
 
   <!-- New deck dialog -->
   <div class="af-scrim" id="nd-dialog" hidden>
     <div class="af-dialog nd-dialog" role="dialog" aria-modal="true" aria-labelledby="nd-title">
-      <div class="af-head"><h2 id="nd-title">New deck · choose a commander</h2><button class="af-x" type="button" data-nd-close aria-label="Close">×</button></div>
+      <div class="af-head"><h2 id="nd-title">New deck · choose a commander</h2><button class="af-x" type="button" data-nd-close aria-label="Close"><i data-icon="x"></i></button></div>
       <div id="nd-body"></div>
     </div>
   </div>
@@ -509,7 +509,7 @@
   <!-- Autofill dialog -->
   <div class="af-scrim" id="af-dialog" hidden>
     <div class="af-dialog" role="dialog" aria-modal="true" aria-labelledby="af-title">
-      <div class="af-head"><h2 id="af-title">Autofill</h2><span class="af-stage" id="af-stage"></span><button class="af-x" type="button" data-af-close aria-label="Close">×</button></div>
+      <div class="af-head"><h2 id="af-title">Autofill</h2><span class="af-stage" id="af-stage"></span><button class="af-x" type="button" data-af-close aria-label="Close"><i data-icon="x"></i></button></div>
       <div id="af-body"></div>
     </div>
   </div>

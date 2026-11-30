@@ -1035,7 +1035,7 @@
       return `<span class="segs">${segs}</span><span class="lbl">${bracket ? `Bracket ${bracket} · ${BRACKET_NAMES[bracket]}` : "Bracket …"}</span>`;
     }
     function collapseChevronHtml() {
-      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      return icon("chevron-up");
     }
     function compactNote(note, max = 96) {
       const clean = String(note || "").replace(/\s+/g, " ").trim();
@@ -1961,7 +1961,7 @@
           <div class="da2-vsub">${(p.color_identity || []).join("") || "Colourless"}${ndCtx.numDecks ? ` · ${ndCtx.numDecks.toLocaleString()} decks on EDHREC` : ""}${ownedQty(collectionIndex, p) > 0 ? " · you own it" : ""}</div>
           ${ndCtx.themes.length ? `<div class="nd-themes">${ndCtx.themes.slice(0, 6).map((t) => `<span>${esc(t.name)} <em>${t.count}</em></span>`).join("")}</div>` : ""}
           ${ndCtx.deck ? "" : `<label class="nd-name">Deck name<input id="nd-name" value="${esc(ndCtx.name)}" maxlength="80"></label>`}`
-        : `<div class="nd-side-empty"><div class="deck-start-crown" aria-hidden="true">♛</div><b>Pick a commander</b><span>Click a card on the left to see it here.</span></div>`;
+        : `<div class="nd-side-empty"><div class="deck-start-crown" aria-hidden="true">${icon("crown")}</div><b>Pick a commander</b><span>Click a card on the left to see it here.</span></div>`;
       body.innerHTML = `
         <div class="nd-layout">
           <div class="nd-main">

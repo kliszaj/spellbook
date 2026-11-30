@@ -1,7 +1,7 @@
     // ── Double-faced cards ────────────────────────────────────────────
     // Only true two-image cards (transform/MDFC) get a flip button; split/adventure
     // cards share one image and have nothing to flip to.
-    const ICON_FLIP = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.4L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.4L3 16"/><path d="M3 21v-5h5"/></svg>`;
+    const ICON_FLIP = icon("refresh-cw");
     function isDoubleFaced(card) {
       return Boolean(card.card_faces?.length >= 2 && card.card_faces[0].image_uris?.normal && card.card_faces[1].image_uris?.normal);
     }
@@ -592,7 +592,7 @@
         if (struck) pill.title = `Hiding every ${label} card`;
         const x = document.createElement("button");
         x.type = "button";
-        x.textContent = "×";
+        x.innerHTML = icon("x");
         x.setAttribute("aria-label", `Remove the ${label} filter`);
         x.addEventListener("click", () => { remove(); ctx.onChange(); });
         pill.appendChild(x);
@@ -799,7 +799,7 @@
         <div class="mb-group"><h4><span>${label}</span><span>${l.length}</span></h4>
         ${l.sort((a, b) => (a.cmc || 0) - (b.cmc || 0) || a.name.localeCompare(b.name)).map((c) => `<div class="mb-row${c.id === sel ? " sel" : ""}" data-mb-id="${c.id}" draggable="${!isPhoneNow()}" tabindex="0" role="button" aria-label="Show ${escAttr(c.name)}">
           <span class="mb-nm">${esc(c.name)}</span>${costPipsHtml(c.mana_cost || c.card_faces?.[0]?.mana_cost)}<span class="mb-pr">${esc(getPrice(c) || "")}</span>
-          <span class="mb-acts"><button type="button" data-mb-act="back" title="Back to the deck" aria-label="Move ${escAttr(c.name)} back to the deck">↑</button><button type="button" data-mb-act="remove" title="Remove from the deck" aria-label="Remove ${escAttr(c.name)} from the deck">✕</button></span>
+          <span class="mb-acts"><button type="button" data-mb-act="back" title="Back to the deck" aria-label="Move ${escAttr(c.name)} back to the deck">${icon("arrow-up")}</button><button type="button" data-mb-act="remove" title="Remove from the deck" aria-label="Remove ${escAttr(c.name)} from the deck">${icon("x")}</button></span>
         </div>`).join("")}</div>`).join("");
     }
     // Lay out the Focus panel: card only, or card + maybeboard stacked in the chosen order and split.

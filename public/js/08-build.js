@@ -131,7 +131,7 @@
         el.innerHTML = `
           <img src="${getCardImage(card)}" alt="${escAttr(card.name)}" loading="lazy">
           <span class="cut-rank" title="Suggestion #${i + 1}">${i + 1}</span>
-          <button class="add-to-deck cut-btn${isCut ? " in" : ""}" type="button" aria-label="${isCut ? `Put ${escAttr(card.name)} back in the deck` : `Cut ${escAttr(card.name)} to the maybeboard`}">${isCut ? '<span aria-hidden="true">✓</span><span class="atd-l">Cut</span>' : '<span aria-hidden="true">−</span><span class="atd-l">Cut</span>'}</button>
+          <button class="add-to-deck cut-btn${isCut ? " in" : ""}" type="button" aria-label="${isCut ? `Put ${escAttr(card.name)} back in the deck` : `Cut ${escAttr(card.name)} to the maybeboard`}">${icon(isCut ? "check" : "minus")}<span class="atd-l">Cut</span></button>
           <div class="card-info cut-info"><div class="card-text"><div class="card-name" title="${escAttr(card.name)}">${esc(card.name)}</div><div class="card-price cut-why" title="${escAttr(x.why)}">${esc(reason)}</div></div></div>`;
         el.querySelector(".cut-btn").addEventListener("click", (e) => {
           e.stopPropagation();
@@ -240,7 +240,7 @@
         <label class="bt-deck">${pips}<select id="bt-deck-select" aria-label="Deck to add cards to">${state.folders.filter((x) => x.id !== pendingDeckDelete?.id).map((x) => `<option value="${x.id}"${x.id === deck.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
         ${goal}
         ${t ? `<button class="bt-back" type="button" id="bt-back">← Back to deck</button>` : ""}
-        <button class="bt-close" type="button" id="bt-close" aria-label="Stop adding to ${escAttr(deck.name)}" title="Stop adding to this deck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>`;
+        <button class="bt-close" type="button" id="bt-close" aria-label="Stop adding to ${escAttr(deck.name)}" title="Stop adding to this deck">${icon("x")}</button>`;
       el.hidden = false;
       $("#bt-deck-select").addEventListener("change", (e) => { state.activeFolder = e.target.value; state.buildTarget = null; renderBuildTarget(); renderSearchView(); renderFolderRail(); });
       $("#bt-back")?.addEventListener("click", () => { state.buildTarget = null; setActiveTab("saved"); window.scrollTo(0, 0); });
@@ -261,7 +261,7 @@
     }
     function setAddBtnState(btn, inDeck) {
       btn.classList.toggle("in", inDeck);
-      btn.innerHTML = inDeck ? `<span aria-hidden="true">✓</span><span class="atd-l">In deck</span>` : `<span aria-hidden="true">+</span><span class="atd-l">Add</span>`;
+      btn.innerHTML = inDeck ? `${icon("check")}<span class="atd-l">In deck</span>` : `${icon("plus")}<span class="atd-l">Add</span>`;
       btn.setAttribute("aria-label", inDeck ? "Remove from the deck" : "Add to the deck");
       btn.title = inDeck ? "In the deck — click to remove" : "Add to the deck";
     }
@@ -512,7 +512,7 @@
         <div class="da2-actions">
           <div class="da2-bracket" id="da2-bracket" title="Estimating bracket…">${bracketDialHtml(null)}</div>
           <div class="da2-actions-btns">
-            <button class="da2-autofill-btn" id="da2-autofill-btn" type="button" title="Fill the deck to 100 from EDHREC: ramp, draw, removal, your themes and lands, within a budget">✦ Autofill</button>
+            <button class="da2-autofill-btn" id="da2-autofill-btn" type="button" title="Fill the deck to 100 from EDHREC: ramp, draw, removal, your themes and lands, within a budget">${ICON_WAND}<span>Autofill</span></button>
             <button class="da2-staples-btn" id="da2-staples-btn" type="button" title="Adds the staples this deck is missing for its colors — rocks, dual lands, and the commander's most-played cards — straight to the main deck">${ICON_LIST_PLUS}<span>Add staples</span></button>
             <button class="da-review-btn" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Analyzing…" : (cached ? "Re-analyze" : "Analyze")}</span></button>
           </div>
