@@ -128,30 +128,38 @@
       });
     })();
 
-    // ── Main · Maybe switch: click to switch, drop a dragged card to move it ──
+    // ── Deck · Candidates · Cut: click to switch; drop a dragged card on Deck or Candidates to move it ──
     (() => {
-      const sw = $("#saved-section-switch");
-      if (!sw) return;
+      const host = $("#deck-progress");
       const cardById = (id) => state.savedCards.find((c) => c.id === id);
-      sw.querySelectorAll("[data-section]").forEach((btn) => {
-        btn.addEventListener("click", () => { deckSection = btn.dataset.section; renderSavedCards({ filtersOnly: true }); });
-        const target = btn.dataset.section;
-        const accepts = () => mbDrag && (target === "maybe" ? mbDrag.from === "deck" : mbDrag.from === "maybe");
-        btn.addEventListener("dragover", (e) => { if (accepts()) { e.preventDefault(); btn.classList.add("drop-on"); } });
-        btn.addEventListener("dragleave", () => btn.classList.remove("drop-on"));
-        btn.addEventListener("drop", (e) => {
-          btn.classList.remove("drop-on");
-          sw.classList.remove("dragging"); // the dragged tile is re-rendered away, so its dragend never reaches the document
-          if (!accepts()) return;
-          e.preventDefault();
-          const card = cardById(mbDrag.id);
-          mbDrag = null;
-          if (card) maybeMove(card, target === "maybe");
-        });
+      const accepts = (btn) => mbDrag && ((btn.dataset.section === "cand" && mbDrag.from === "deck") || (btn.dataset.section === "deck" && mbDrag.from === "maybe"));
+      host.addEventListener("click", (e) => {
+        const btn = e.target.closest(".dh-modes [data-section]");
+        if (!btn) return;
+        deckSection = btn.dataset.section;
+        renderSavedCards({ filtersOnly: true });
       });
-      // While a card is dragged, the switch shows where it can go.
-      document.addEventListener("dragstart", () => { if (mbDrag) sw.classList.add("dragging"); });
-      document.addEventListener("dragend", () => sw.classList.remove("dragging"));
+      host.addEventListener("keydown", (e) => {
+        const btn = e.target.closest(".dh-modes [data-section]");
+        if (!btn || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+        const all = [...host.querySelectorAll(".dh-modes [data-section]")];
+        const next = all[(all.indexOf(btn) + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
+        e.preventDefault(); deckSection = next.dataset.section; renderSavedCards({ filtersOnly: true });
+        host.querySelector(`.dh-modes [data-section="${deckSection}"]`)?.focus();
+      });
+      host.addEventListener("dragover", (e) => { const btn = e.target.closest(".dh-modes [data-section]"); if (btn && accepts(btn)) { e.preventDefault(); btn.classList.add("drop-on"); } });
+      host.addEventListener("dragleave", (e) => e.target.closest?.(".dh-modes [data-section]")?.classList.remove("drop-on"));
+      host.addEventListener("drop", (e) => {
+        const btn = e.target.closest(".dh-modes [data-section]");
+        if (!btn || !accepts(btn)) return;
+        e.preventDefault();
+        const card = cardById(mbDrag.id);
+        mbDrag = null;
+        if (card) maybeMove(card, btn.dataset.section === "cand");
+      });
+      document.addEventListener("dragstart", () => { if (mbDrag) host.classList.add("dragging"); });
+      document.addEventListener("dragend", () => host.classList.remove("dragging"));
+      document.addEventListener("drop", () => host.classList.remove("dragging"));
     })();
 
     // ═══ Phone layout (≤ 760px): bottom tabs, context switcher, sheets, long-press ═══
@@ -280,14 +288,6 @@
       lpFired = false;
       if (!e.target.closest(".context-menu")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
-
-    // Maybe chip (phone deck bar) → the deck's Maybe view.
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest(".dp-maybe")) return;
-      deckSection = deckSection === "maybe" ? "main" : "maybe";
-      renderSavedCards({ filtersOnly: true });
-      $("#saved-sort-bar")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
 
     // Swipe a deck card: left = maybeboard (or back to the deck), right = pin / unpin.
     let sw = null, swipeFired = false;

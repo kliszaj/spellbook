@@ -757,8 +757,8 @@
     const MB_TYPES = [["Creature", "Creatures"], ["Planeswalker", "Planeswalkers"], ["Battle", "Battles"], ["Instant", "Instants"], ["Sorcery", "Sorceries"], ["Artifact", "Artifacts"], ["Enchantment", "Enchantments"], ["Land", "Lands"]];
     // var + hoisted helpers: renderSavedCards can run before this line during start-up.
     function isPhoneNow() { return window.matchMedia("(max-width: 760px)").matches; }
-    // Which part of the deck the grid shows: the main deck or its Maybe list.
-    var deckSection = "main";
+    // Which mode the deck page is in: the deck itself, its Candidates (the old Maybe list), or the one-card cutter.
+    var deckSection = "deck";
     var mbDrag = null; // { id, from: "deck" | "maybe" } while a card is dragged
     function mbTypeOf(card) {
       const tl = (card.type_line || card.card_faces?.[0]?.type_line || "").split("//")[0];
@@ -775,7 +775,7 @@
       if (toMaybe && deck.commanderId === card.id) { showToast("The commander stays in the main deck."); return; }
       setMaybe(deck.id, card.id, toMaybe);
       renderSavedCards();
-      if (toast) showToast(toMaybe ? `Moved ${card.name} to Maybe` : `${card.name} is back in the deck`, { actionLabel: "Undo", ms: 5000, onAction: () => maybeMove(card, !toMaybe, { toast: false }) });
+      if (toast) showToast(toMaybe ? `Moved ${card.name} to Candidates` : `${card.name} is back in the deck`, { actionLabel: "Undo", ms: 5000, onAction: () => maybeMove(card, !toMaybe, { toast: false }) });
     }
 
     function renderSavedCards({ filtersOnly = false } = {}) {
@@ -833,7 +833,7 @@
       if (playmatBtn) {
         // the whole deck goes to Playmat, so it's offered whenever the deck has cards, whatever the filters show
         const deckHasCards = isRealDeck && getFolderCards(state.activeFolder).some((c) => !isMaybe(state.activeFolder, c.id));
-        playmatBtn.hidden = !isRealDeck;
+        playmatBtn.hidden = true; // the deck header's Playtest button triggers it
         playmatBtn.disabled = !deckHasCards;
       }
 
@@ -859,32 +859,36 @@
 
       hideCardPreview();
       syncDeckViewSwitch();
-      // Main · Maybe: the Maybe list is its own view of the deck, not a second panel.
-      const maybeAll = isRealDeck ? getFolderCards(state.activeFolder).filter((c) => isMaybe(state.activeFolder, c.id)) : [];
-      if (!isRealDeck) deckSection = "main";
-      syncDeckSectionSwitch(isRealDeck, getFolderCards(state.activeFolder).length - maybeAll.length, maybeAll.length);
-      const showMaybe = deckSection === "maybe";
-      const sectionCards = showMaybe ? maybeVisible : mainVisible;
+      if (!isRealDeck) deckSection = "deck";
+      // A mode switch alone doesn't rebuild the header, so keep its buttons in step here.
+      document.querySelectorAll(".dh-modes [data-section]").forEach((b) => { const on = b.dataset.section === deckSection; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; });
+      const cutting = isRealDeck && deckSection === "cut";
+      $("#saved-sort-bar").hidden = cutting || showStart;
+      if (cutting) { $("#saved-drawer").hidden = true; savedGrid.classList.remove("list-mode"); savedGrid.classList.add("cut-mode"); renderCutter(deck); return; }
+      savedGrid.classList.remove("cut-mode");
+      const showCand = deckSection === "cand";
+      const sectionCards = showCand ? maybeVisible : mainVisible;
+      const ctx = isRealDeck ? workbenchCtx(deck) : null;
       savedGrid.classList.toggle("list-mode", deckView === "list");
-      if (showMaybe && !maybeVisible.length) {
-        savedGrid.innerHTML = `<div class="maybe-empty">${maybeAll.length ? "No Maybe cards match these filters." : `Nothing in Maybe yet. ${isPhoneNow() ? "Swipe a card left" : "Drag a card onto <b>Maybe</b> above, or right-click it"} to set it aside. Maybe cards stay with the deck but outside the 100.`}</div>`;
+      if (showCand && !maybeVisible.length) {
+        const any = isRealDeck && maybeCards(deck).length;
+        savedGrid.innerHTML = `<div class="maybe-empty">${any ? "No candidates match these filters." : `No candidates yet. Cards you cut land here, and you can ${isPhoneNow() ? "swipe a card left" : "drag a card onto <b>Candidates</b>"} to set it aside. Candidates stay with the deck but outside the 100.`}</div>`;
         return;
       }
       if (deckView === "list") {
-        renderDeckList(showMaybe ? [] : mainVisible, showMaybe ? maybeVisible : [], deck, commanderId, isRealDeck);
+        renderDeckList(sectionCards, deck, commanderId, isRealDeck, ctx, showCand);
         return;
       }
       savedGrid.innerHTML = "";
-      // Divider counts are quantity-weighted (basics ×N) so they match the deck totals.
-      const qtySum = (list) => list.reduce((n, c) => n + cardQty(state.activeFolder, c.id), 0);
-      const addDivider = (label) => {
-        const divider = document.createElement("div");
-        divider.className = "deck-section-divider";
-        divider.textContent = label;
-        savedGrid.appendChild(divider);
-      };
-      if (isRealDeck && sectionCards.length) addDivider(`${showMaybe ? "Maybe" : "Main deck"} · ${qtySum(sectionCards)}`);
-      sectionCards.forEach((card) => renderCardTile(card, deck, commanderId, showMaybe));
+      if (!ctx) { sectionCards.forEach((card) => renderCardTile(card, deck, commanderId, false)); scheduleTiltInit(savedGrid); return; }
+      // Grid: a heading per category (with its meter), then that category's cards.
+      categoryGroups(sectionCards, ctx).forEach(({ key, label, cards }) => {
+        const head = document.createElement("div");
+        head.className = "deck-cat-head";
+        head.innerHTML = catHeadHtml(key, label, cards, ctx, showCand);
+        savedGrid.appendChild(head);
+        cards.forEach((card) => renderCardTile(card, deck, commanderId, showCand));
+      });
       scheduleTiltInit(savedGrid);
     }
 
@@ -896,14 +900,6 @@
     var deckView = (() => { try { return localStorage.getItem("deck_view") === "list" ? "list" : "cards"; } catch { return "cards"; } })();
     var deckListCards = new Map(); // id → card for the rows on screen
     var deckListEdhrec = null; // name key → EDHREC entry for the rows on screen
-    function syncDeckSectionSwitch(isRealDeck, mainCount, maybeCount) {
-      const sw = $("#saved-section-switch");
-      if (!sw) return;
-      sw.hidden = !isRealDeck;
-      sw.querySelector('[data-section="main"] b').textContent = mainCount;
-      sw.querySelector('[data-section="maybe"] b').textContent = maybeCount;
-      sw.querySelectorAll("[data-section]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.section === deckSection)));
-    }
     function syncDeckViewSwitch() {
       document.querySelectorAll("#saved-view-switch [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === deckView)));
     }
@@ -920,37 +916,218 @@
     }
     const fmtSyn = (n) => (n >= 0 ? `+${n}%` : `${n}%`);
 
-    function renderDeckList(main, maybe, deck, commanderId, isRealDeck) {
+    function renderDeckList(list, deck, commanderId, isRealDeck, ctx, isCand) {
       const folderId = state.activeFolder;
       const commander = commanderId ? getFolderCards(folderId).find((c) => c.id === commanderId) : null;
       deckListEdhrec = deckEdhrecMap(deck, commander);
-      deckListCards = new Map([...main, ...maybe].map((c) => [c.id, c]));
+      deckListCards = new Map(list.map((c) => [c.id, c]));
       const qty = (c) => cardQty(folderId, c.id);
       const row = (c) => {
         const st = edhrecStats(c);
         const pinned = deck && isPinned(deck.id, c.id);
         const owned = ownedQty(collectionIndex, c) > 0;
-        return `<div class="dl-row" tabindex="0" role="button" data-id="${c.id}" aria-label="${escAttr(c.name)}">
+        return `<div class="dl-row${isCand ? " cand" : ""}" tabindex="0" role="button" data-id="${c.id}" aria-label="${escAttr(c.name)}">
           <span class="dl-q">${qty(c)}</span>
           <span class="dl-n">${c.id === commanderId ? `<span class="dl-mark crown" aria-hidden="true">${ICON_CROWN}</span>` : ""}<span class="dl-name">${esc(c.name)}</span>${owned ? `<span class="dl-own" title="Owned"></span>` : ""}${pinned ? `<span class="dl-mark" title="Kept when cutting">${ICON_PIN}</span>` : ""}</span>
           ${costPipsHtml(c.mana_cost || c.card_faces?.[0]?.mana_cost)}
-          <span class="dl-pct${st && st.inc >= 50 ? " hi" : ""}"${st ? ` title="In ${st.inc}% of EDHREC decks for ${escAttr(commander.name)} · synergy ${fmtSyn(st.syn)}"` : ""}>${st ? `${st.inc}%` : ""}</span>
+          ${isCand ? `<button type="button" class="swapin-btn" data-swapin="${c.id}">Swap in</button>` : `<span class="dl-pct${st && st.inc >= 50 ? " hi" : ""}"${st ? ` title="In ${st.inc}% of EDHREC decks for ${escAttr(commander.name)} · synergy ${fmtSyn(st.syn)}"` : ""}>${st ? `${st.inc}%` : ""}</span>`}
         </div>`;
       };
-      const groupsHtml = (cards, withCommander) => {
-        const groups = [];
-        const rest = cards.filter((c) => !(withCommander && c.id === commanderId));
-        if (withCommander && cards.some((c) => c.id === commanderId)) groups.push(["Commander", cards.filter((c) => c.id === commanderId)]);
-        MB_TYPES.forEach(([t]) => groups.push([t, rest.filter((c) => mbTypeOf(c) === t)]));
-        groups.push(["Other", rest.filter((c) => mbTypeOf(c) === "Other")]);
-        return `<div class="deck-list">${groups.filter(([, l]) => l.length).map(([label, l]) =>
-          `<section class="dl-group"><h3>${label} <span>(${l.reduce((n, c) => n + qty(c), 0)})</span></h3>${l.map(row).join("")}</section>`).join("")}</div>`;
-      };
-      const total = (l) => l.reduce((n, c) => n + qty(c), 0);
-      savedGrid.innerHTML = (isRealDeck && main.length ? `<div class="deck-section-divider">Main deck · ${total(main)}</div>` : "")
-        + (main.length ? groupsHtml(main, true) : "")
-        + (maybe.length ? `${isRealDeck ? `<div class="deck-section-divider">Maybe · ${total(maybe)}</div>` : ""}${groupsHtml(maybe, false)}` : "");
+      const groups = ctx ? categoryGroups(list, ctx) : [{ key: "all", label: "Cards", cards: list }];
+      savedGrid.innerHTML = `<div class="deck-list">${groups.map(({ key, label, cards }) =>
+        `<section class="dl-group"><h3>${ctx ? catHeadHtml(key, label, cards, ctx, isCand) : esc(label)}</h3>${cards.map(row).join("")}</section>`).join("")}</div>`;
     }
+
+    // ── Workbench: categories, meters, Swap in, and the one-card cutter ──
+    // Each card is listed once, under its primary category: a role beats a type.
+    const DECK_CATS = [["commander", "Commander"], ["ramp", "Ramp"], ["draw", "Card draw"], ["removal", "Removal"], ["wipes", "Board wipes"], ["interaction", "Interaction"], ["tutors", "Tutors"], ["protection", "Protection"], ["creature", "Creatures"], ["spells", "Other spells"], ["permanents", "Artifacts & enchantments"], ["planeswalker", "Planeswalkers"], ["lands", "Lands"]];
+    const ROLE_PRIORITY = ["wipes", "removal", "interaction", "ramp", "draw", "tutors", "protection"];
+    // Everything the categories, meters and cutter need for one deck (main deck only).
+    function workbenchCtx(deck) {
+      const folderId = deck.id;
+      const cards = getFolderCards(folderId).filter((c) => !isMaybe(folderId, c.id));
+      const commander = deck.commanderId ? cards.find((c) => c.id === deck.commanderId) || null : null;
+      const tags = deckReviewCache[folderId]?.data?.identityTags;
+      const identityTags = Array.isArray(tags) ? tags : [];
+      const profile = effectiveDeckProfile(identityTags);
+      const roleDetails = detectRoleDetails(cards, folderId, profilesFromCache(cards));
+      const counts = countsFromRoleDetails(roleDetails);
+      const roleOf = new Map();
+      ROLE_PRIORITY.forEach((k) => (roleDetails[k]?.cards || []).forEach((x) => { if (!roleOf.has(x.name)) roleOf.set(x.name, k); }));
+      const s = computeDeckStats(cards, folderId);
+      return { deck, folderId, cards, commander, profile, roleDetails, counts, roleOf, s,
+        typeTargets: typeTargetsFor(identityLensKeys(identityTags)), edhrecByName: deckEdhrecMap(deck, commander) };
+    }
+    function primaryCategory(card, ctx) {
+      if (ctx.commander && card.id === ctx.commander.id) return "commander";
+      if (isLandCard(card)) return "lands";
+      const role = ctx.roleOf.get(card.name);
+      if (role) return role;
+      const t = cardTypes(card);
+      if (t.has("creature")) return "creature";
+      if (t.has("instant") || t.has("sorcery")) return "spells";
+      if (t.has("planeswalker")) return "planeswalker";
+      return "permanents";
+    }
+    function categoryGroups(list, ctx) {
+      return DECK_CATS.map(([key, label]) => ({ key, label, cards: list.filter((c) => primaryCategory(c, ctx) === key) })).filter((g) => g.cards.length);
+    }
+    // n / target for a category. Roles count every card that fills the role (some are listed under another group).
+    function catMeter(key, ctx) {
+      const { s, profile, counts, typeTargets } = ctx;
+      if (ROLE_KEYS.includes(key)) { const t = profile.roleTargets[key] || [0, null]; return { n: counts[key] || 0, lo: t[0], hi: t[1], role: true }; }
+      if (key === "lands") return { n: s.lands, lo: profile.landTarget[0], hi: profile.landTarget[1] };
+      if (key === "creature") return { n: s.typeCounts.creature || 0, lo: typeTargets.creature[0], hi: typeTargets.creature[1] };
+      if (key === "spells") return { n: (s.typeCounts.instant || 0) + (s.typeCounts.sorcery || 0), lo: typeTargets.spells[0], hi: typeTargets.spells[1] };
+      return null;
+    }
+    const catOver = (m) => (m && m.hi != null && m.n > m.hi ? m.n - m.hi : 0);
+    const catTone = (m) => (!m ? "" : catOver(m) ? "over" : m.n < m.lo ? "under" : "ok");
+    function meterHtml(key, ctx) {
+      const m = catMeter(key, ctx);
+      if (!m) return "";
+      const range = m.hi == null ? `${m.lo}+` : m.lo === m.hi ? `${m.lo}` : `${m.lo}–${m.hi}`;
+      const tip = m.role ? `Counts every card that fills this role, including ones listed under another category. Target ${range}.` : `Target ${range}.`;
+      return `<span class="cat-meter ${catTone(m)}" title="${escAttr(tip)}">${m.n} / ${range}</span>`;
+    }
+    function catHeadHtml(key, label, cards, ctx, isCand) {
+      const over = isCand ? 0 : catOver(catMeter(key, ctx));
+      const n = cards.reduce((t, c) => t + cardQty(ctx.folderId, c.id), 0);
+      return `<span class="cat-name">${esc(label)}</span>${isCand ? `<span class="cat-meter">${n}</span>` : meterHtml(key, ctx)}${over && key !== "commander" ? `<button type="button" class="cat-cut" data-cutcat="${key}">Cut ${over} ▸</button>` : ""}`;
+    }
+    // trimCandidates (07-analysis.js) ranks a category weakest-first; map our groups onto its keys.
+    function trimKeyFor(key, card) {
+      if (key === "permanents") return card && cardTypes(card).has("enchantment") && !cardTypes(card).has("artifact") ? "enchantment" : "artifact";
+      return key;
+    }
+    function cutQueue(key, ctx) {
+      if (key === "commander") return [];
+      return trimCandidates(trimKeyFor(key), ctx).filter((x) => !isBasicLand(x.card) && !cutKept.has(x.card.id));
+    }
+
+    // Swap a candidate in for the weakest card of its category (or just add it while under 100).
+    function swapIn(card) {
+      const deck = activeDeck();
+      if (!deck) return;
+      const ctx = workbenchCtx(deck);
+      const key = primaryCategory(card, ctx);
+      const out = ctx.s.total >= 100 ? trimCandidates(trimKeyFor(key, card), ctx).find((x) => !isBasicLand(x.card))?.card : null;
+      setMaybe(deck.id, card.id, false);
+      if (out) setMaybe(deck.id, out.id, true);
+      renderSavedCards();
+      showToast(out ? `Swapped in ${card.name} for ${out.name}` : `Added ${card.name} to the deck`, { actionLabel: "Undo", ms: 6000, onAction: () => { setMaybe(deck.id, card.id, true); if (out) setMaybe(deck.id, out.id, false); renderSavedCards(); } });
+    }
+    savedGrid.addEventListener("click", (e) => {
+      const sw = e.target.closest("[data-swapin]");
+      if (sw) { e.stopPropagation(); const c = state.savedCards.find((x) => x.id === sw.dataset.swapin); if (c) swapIn(c); return; }
+      const cc = e.target.closest("[data-cutcat]");
+      if (cc) { e.stopPropagation(); cutCat = cc.dataset.cutcat; deckSection = "cut"; renderSavedCards({ filtersOnly: true }); window.scrollTo({ top: 0, behavior: "smooth" }); }
+    }, true);
+
+    // The cutter: one card at a time, weakest first, per category. Cut → Candidates; Keep → skip for this session.
+    var cutCat = null;
+    var cutKept = new Set();
+    var cutLog = []; // { kind: "cut" | "keep", card, cat, folderId }
+    var cutDeckId = null;
+    function renderCutter(deck) {
+      // A new deck starts a fresh session (a category picked via "Cut N ▸" is kept; it's validated below).
+      if (cutDeckId !== deck.id) { cutDeckId = deck.id; cutKept = new Set(); cutLog = []; }
+      const ctx = workbenchCtx(deck);
+      const cats = DECK_CATS.filter(([k]) => k !== "commander").map(([key, label]) => ({ key, label, m: catMeter(key, ctx), n: cutQueue(key, ctx).length })).filter((c) => c.n || catOver(c.m));
+      cats.sort((a, b) => catOver(b.m) - catOver(a.m));
+      if (!cutCat || !cats.some((c) => c.key === cutCat)) cutCat = cats[0]?.key || null;
+      const queue = cutCat ? cutQueue(cutCat, ctx) : [];
+      const cur = cats.find((c) => c.key === cutCat);
+      const need = cur ? catOver(cur.m) : 0;
+      const total = ctx.s.total;
+      const reviewed = cutLog.filter((l) => l.cat === cutCat);
+      const x = queue[0];
+      let stage;
+      if (!cutCat) stage = `<div class="cut-done"><b>Nothing to cut</b><span>Every card is either the commander, a basic land or one you chose to keep.</span></div>`;
+      else if (reviewed.length && (total <= 100 && need === 0)) {
+        stage = `<div class="cut-done"><b>${total === 100 ? "Exactly 100" : `${esc(cur.label)} is on target`}</b><span>${cutLog.filter((l) => l.kind === "cut").length} cut to Candidates this session. Try this version, then come back and tune again.</span><button type="button" class="dh-play" data-playtest>${icon("play", { filled: true })}Playtest this version</button></div>`;
+      } else if (!x) {
+        stage = `<div class="cut-done"><b>Nothing left to review in ${esc(cur.label)}</b><span>You kept every card here. Pick another category, or swap something in from Candidates.</span></div>`;
+      } else {
+        stage = `<div class="cut-stage">
+          <div class="cut-title"><b>${esc(cur.label)}${cur.m ? ` · ${cur.m.n} / ${cur.m.hi == null ? `${cur.m.lo}+` : `${cur.m.lo}–${cur.m.hi}`}` : ""}${need ? `, cut ${need}` : ""}</b><span>Weakest first · ${queue.length} to review · deck ${total} / 100</span></div>
+          <div class="cut-dots" aria-hidden="true">${reviewed.slice(-8).map((l) => `<i class="${l.kind}"></i>`).join("")}<i class="now"></i>${queue.slice(1, 8).map(() => "<i></i>").join("")}</div>
+          <div class="cut-card" id="cut-card" data-id="${x.card.id}" role="img" aria-label="${escAttr(x.card.name)}"><img src="${largeImage(x.card)}" alt="" draggable="false"><span class="stamp cut">CUT</span><span class="stamp keep">KEEP</span></div>
+          <div class="cut-name">${esc(x.card.name)}</div>
+          <div class="cut-why">${x.why.split(" · ").map((w) => `<span class="${/^in [0-9]%|^in 1[0-4]%|not on EDHREC|-\d+% synergy|^MV [7-9]|^MV 1\d/.test(w) ? "bad" : ""}">${esc(w)}</span>`).join("")}</div>
+          <div class="cut-btns">
+            <button type="button" class="cut-btn cut" data-cutdo="cut" title="Cut to Candidates (←)" aria-label="Cut ${escAttr(x.card.name)} to Candidates">${icon("x")}</button>
+            <button type="button" class="cut-btn undo" data-cutdo="undo" title="Undo (⌘Z)" aria-label="Undo" ${cutLog.length ? "" : "disabled"}>${icon("undo-2")}</button>
+            <button type="button" class="cut-btn keep" data-cutdo="keep" title="Keep (→)" aria-label="Keep ${escAttr(x.card.name)}">${icon("check")}</button>
+          </div>
+          <div class="cut-keys"><kbd>←</kbd> cut · <kbd>→</kbd> keep · <kbd>⌘Z</kbd> undo · or swipe the card</div>
+        </div>`;
+      }
+      const recent = cutLog.slice(-8).reverse();
+      savedGrid.innerHTML = `<div class="cutter">
+        <nav class="cut-cats" aria-label="Categories"><h4>Categories</h4>${cats.map((c) => `<button type="button" data-cutpick="${c.key}" aria-pressed="${c.key === cutCat}"><span>${esc(c.label)}</span>${meterHtml(c.key, ctx)}</button>`).join("")}</nav>
+        ${stage}
+        <aside class="cut-log"><h4>This session</h4>${recent.length ? recent.map((l) => `<div><span class="${l.kind}">${l.kind === "cut" ? "Cut" : "Kept"}</span><span>${esc(l.card.name)}</span></div>`).join("") : `<div>Cuts go to Candidates, so nothing is lost.</div>`}</aside>
+      </div>`;
+      savedGrid.querySelectorAll("[data-cutpick]").forEach((b) => b.addEventListener("click", () => { cutCat = b.dataset.cutpick; renderCutter(deck); }));
+      savedGrid.querySelectorAll("[data-cutdo]").forEach((b) => b.addEventListener("click", () => (b.dataset.cutdo === "undo" ? cutUndo() : cutDecide(b.dataset.cutdo))));
+      savedGrid.querySelector("[data-playtest]")?.addEventListener("click", () => $("#saved-playmat-btn").click());
+      wireCutSwipe();
+    }
+    function cutDecide(kind) {
+      const el = $("#cut-card");
+      const deck = activeDeck();
+      if (!el || !deck || el.dataset.busy) return;
+      el.dataset.busy = "1";
+      const card = state.savedCards.find((c) => c.id === el.dataset.id);
+      el.style.transform = `translateX(${kind === "cut" ? -440 : 440}px) rotate(${kind === "cut" ? -16 : 16}deg)`;
+      el.style.opacity = "0";
+      setTimeout(() => {
+        if (!card) return;
+        cutLog.push({ kind, card, cat: cutCat, folderId: deck.id });
+        if (kind === "cut") { setMaybe(deck.id, card.id, true); renderSavedCards(); }
+        else { cutKept.add(card.id); renderCutter(deck); }
+      }, reduceMotion() ? 0 : 180);
+    }
+    function cutUndo() {
+      const l = cutLog.pop();
+      const deck = activeDeck();
+      if (!l || !deck) return;
+      cutCat = l.cat;
+      if (l.kind === "cut") { setMaybe(l.folderId, l.card.id, false); renderSavedCards(); }
+      else { cutKept.delete(l.card.id); renderCutter(deck); }
+      showToast(`Undid: ${l.card.name}`);
+    }
+    function wireCutSwipe() {
+      const el = $("#cut-card");
+      if (!el) return;
+      let x0 = null, dx = 0;
+      el.addEventListener("pointerdown", (e) => { x0 = e.clientX; dx = 0; el.setPointerCapture(e.pointerId); el.classList.add("dragging"); });
+      el.addEventListener("pointermove", (e) => {
+        if (x0 == null) return;
+        dx = e.clientX - x0;
+        el.style.transform = `translateX(${dx}px) rotate(${dx / 22}deg)`;
+        el.querySelector(".stamp.cut").style.opacity = Math.max(0, -dx / 120);
+        el.querySelector(".stamp.keep").style.opacity = Math.max(0, dx / 120);
+      });
+      const end = () => {
+        if (x0 == null) return;
+        x0 = null;
+        el.classList.remove("dragging");
+        if (dx < -110) cutDecide("cut");
+        else if (dx > 110) cutDecide("keep");
+        else { el.style.transform = ""; el.querySelectorAll(".stamp").forEach((s) => { s.style.opacity = 0; }); }
+      };
+      el.addEventListener("pointerup", end);
+      el.addEventListener("pointercancel", end);
+    }
+    document.addEventListener("keydown", (e) => {
+      if (state.activeTab !== "saved" || deckSection !== "cut" || !$("#cut-card")) return;
+      if (e.target.closest?.("input, textarea, select") || document.querySelector(".modal-overlay.visible")) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); cutDecide("cut"); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); cutDecide("keep"); }
+      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); cutUndo(); }
+    });
 
     // One floating preview, shared by every row. Desktop only (CSS hides it without hover).
     var cardPreviewEl = null;
@@ -1013,7 +1190,7 @@
         ${aiMark(card)}
         ${countBadge}
         ${isCommander ? `<span class="commander-badge">${ICON_CROWN}Commander</span>` : ""}
-        ${isMaybeCard ? `<span class="maybe-badge">Maybe</span>` : ""}
+        ${isMaybeCard ? `<button type="button" class="swapin-btn tile" data-swapin="${card.id}" title="Swap in for the weakest card of its category">Swap in</button>` : ""}
         ${deck && isPinned(deck.id, card.id) ? `<span class="pin-badge${countBadge ? " stacked" : ""}" title="Kept when cutting">${ICON_PIN}</span>` : ""}
         ${ownedQty(collectionIndex, card) > 0 ? `<span class="owned-chip${isCommander || isMaybeCard ? " stacked" : ""}">Owned</span>` : ""}
         <div class="card-info">

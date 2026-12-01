@@ -421,7 +421,7 @@
 
       if (deckActions && deck && !isCommanderCard) {
         maybeItem.style.display = "";
-        maybeItem.textContent = isMaybe(deck.id, card.id) ? "Move to main deck" : "Move to Maybe";
+        maybeItem.textContent = isMaybe(deck.id, card.id) ? "Move to main deck" : "Move to Candidates";
       } else {
         maybeItem.style.display = "none";
       }

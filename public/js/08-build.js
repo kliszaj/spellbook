@@ -75,7 +75,7 @@
         });
       };
       steps.push(over > 0
-        ? { key: "cut", label: "Cut to 100", sub: `${over} over`, done: false, title: `Cut ${over} card${over === 1 ? "" : "s"}`, note: "Cuts go to Maybe, so nothing is lost.", action: { label: "Show cut suggestions", run: () => openCutView(deck, openCuts) } }
+        ? { key: "cut", label: "Cut to 100", sub: `${over} over`, done: false, title: `Cut ${over} card${over === 1 ? "" : "s"}`, note: "Cuts go to Candidates, so nothing is lost.", action: { label: "Start cutting", run: () => { deckSection = "cut"; renderSavedCards({ filtersOnly: true }); window.scrollTo({ top: 0, behavior: "smooth" }); } } }
         : { key: "cut", label: "Cut to 100", sub: s.total === 100 ? "100 ✓" : `${s.total} now`, done: s.total === 100, title: s.total === 100 ? "Exactly 100" : `${100 - s.total} to go`, note: s.total === 100 ? "Deck is complete." : "Add cards first; cut once you're over 100." });
 
       // Over 100, cutting comes first; otherwise the first unfinished step in order.
@@ -155,7 +155,7 @@
         el.innerHTML = `
           <img src="${getCardImage(card)}" alt="${escAttr(card.name)}" loading="lazy">
           <span class="cut-rank" title="Suggestion #${i + 1}">${i + 1}</span>
-          <button class="add-to-deck cut-btn${isCut ? " in" : ""}" type="button" aria-label="${isCut ? `Put ${escAttr(card.name)} back in the deck` : `Cut ${escAttr(card.name)} to Maybe`}">${icon(isCut ? "check" : "minus")}<span class="atd-l">Cut</span></button>
+          <button class="add-to-deck cut-btn${isCut ? " in" : ""}" type="button" aria-label="${isCut ? `Put ${escAttr(card.name)} back in the deck` : `Cut ${escAttr(card.name)} to Candidates`}">${icon(isCut ? "check" : "minus")}<span class="atd-l">Cut</span></button>
           <div class="card-info cut-info"><div class="card-text"><div class="card-name" title="${escAttr(card.name)}">${esc(card.name)}</div><div class="card-price cut-why" title="${escAttr(x.why)}">${esc(reason)}</div></div></div>`;
         el.querySelector(".cut-btn").addEventListener("click", (e) => {
           e.stopPropagation();
@@ -163,7 +163,7 @@
           setMaybe(cv.folderId, card.id, now);
           renderCutView();
           renderFolderRail();
-          if (now) showToast(`Cut ${card.name} to Maybe`, { actionLabel: "Undo", ms: 4000, onAction: () => { setMaybe(cv.folderId, card.id, false); renderCutView(); renderFolderRail(); } });
+          if (now) showToast(`Cut ${card.name} to Candidates`, { actionLabel: "Undo", ms: 4000, onAction: () => { setMaybe(cv.folderId, card.id, false); renderCutView(); renderFolderRail(); } });
         });
         el.addEventListener("click", (e) => { if (!e.target.closest("button")) showDetail(card); });
         el.addEventListener("contextmenu", (e) => { e.preventDefault(); openCardContextMenu(card, e.clientX, e.clientY); });
@@ -299,22 +299,52 @@
       if (!el) return;
       lastDeckPath = path;
       if (el.dataset.deck !== name) pathSel = null; // a clicked step is per deck
+      const deck = activeDeck();
       const over = Math.max(0, s.total - 100);
-      const within = Math.min(s.total, 100);
-      const scale = Math.max(100, s.total);
-      const pill = s.total > 100 ? `<span class="dp-pill cut">${over} to cut</span>`
-        : s.total < 100 ? `<span class="dp-pill">${100 - s.total} to go</span>` : `<span class="dp-pill ok">100 ✓</span>`;
+      const R = 22, C = 2 * Math.PI * R, frac = Math.min(1, s.total / 100);
+      const ringTone = over ? "over" : s.total === 100 ? "done" : "";
+      const status = over ? `${over} over 100 · cut to finish` : s.total < 100 ? `${100 - s.total} to go` : "100 cards · ready to play";
+      const cand = deck ? maybeCards(deck).length : 0;
+      const mode = (k, label, n) => `<button type="button" role="radio" data-section="${k}" aria-checked="${deckSection === k}" tabindex="${deckSection === k ? 0 : -1}">${label}${n !== "" ? ` <b>${n}</b>` : ""}</button>`;
+      const step = path && path.steps[path.current];
+      const allDone = path && path.steps.every((x) => x.done);
+      const issue = !path ? "" : allDone ? "Everything on target" : step.title;
+      const bracket = deck && deckBracket[deck.id];
+      const analysable = s.total >= ANALYSIS_MIN_CARDS;
       el.innerHTML = `
-        <div class="dp-id">${esc(name)}${colors.length ? manaPipsHtml(colors) : ""}<small>${s.total}/100 · ${s.lands} lands · avg MV ${s.avgMv.toFixed(1)} · €${s.price.toFixed(2)}${own ? ` · own ${own.owned} of ${own.total}` : ""}${s.total < ANALYSIS_MIN_CARDS ? `<span class="dp-lock"> · analysis unlocks at ${ANALYSIS_MIN_CARDS}</span>` : ""}</small></div>
-        <div class="dp-bar" title="${s.total} of 100${over ? `, ${over} over` : ""}"><i class="in" style="width:${(within / scale) * 100}%"></i><i class="over" style="width:${(over / scale) * 100}%"></i></div>
-        ${pill}
-        ${grade ? `<span class="dp-grade ${gradeTone(grade)}" id="deck-progress-grade">${grade}</span>` : ""}
-        ${autofill ? `<button class="dp-autofill" type="button" title="Fill the deck to 100 from EDHREC within a budget">${ICON_WAND}<span>Autofill</span></button>` : ""}
-        <button class="dp-maybe" type="button" aria-label="Open the Maybe list">Maybe <b>${maybeCards(activeDeck()).length}</b></button>
-        ${path ? deckPathHtml(path) : ""}`;
+        <div class="dh">
+          <div class="dh-ring ${ringTone}" title="${s.total} of 100"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="${R}"/><circle class="v" cx="26" cy="26" r="${R}" stroke-dasharray="${C * frac} ${C}"/></svg><b>${s.total}</b></div>
+          <div class="dh-t"><div class="dh-name">${esc(name)}${colors.length ? manaPipsHtml(colors) : ""}</div><small><span class="${over ? "over" : ""}">${status}</span> · ${s.lands} lands · avg MV ${s.avgMv.toFixed(1)} · €${s.price.toFixed(2)}${own ? ` · own ${own.owned} of ${own.total}` : ""}</small></div>
+          <div class="dh-actions">
+            <button type="button" class="dh-play" data-playtest title="Open this deck in Playmat" ${s.total ? "" : "disabled"}>${icon("play", { filled: true })}<span>Playtest</span></button>
+            <div class="dh-more">
+              <button type="button" class="dh-more-btn" aria-label="More ways to playtest" aria-haspopup="menu" aria-expanded="false">${icon("chevron-down")}</button>
+              <div class="dh-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-goldfish>${icon("layers")}<span><b>Goldfish in Spellbook</b><small>Turn by turn, or 500 quick games</small></span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="dh-bar">
+          <div class="seg-control dh-modes" role="radiogroup" aria-label="Deck mode">${mode("deck", "Deck", s.total)}${mode("cand", "Candidates", cand)}${mode("cut", "Cut", over || "")}</div>
+          <div class="dh-health">
+            ${grade ? `<span class="dh-grade ${gradeTone(grade)}" id="deck-progress-grade">${grade}</span>` : ""}
+            ${bracket ? `<span class="dh-bracket" id="dh-bracket">Bracket ${bracket}</span>` : `<span class="dh-bracket" id="dh-bracket" hidden></span>`}
+            ${issue ? `<span class="dh-issue">${esc(issue)}</span>` : ""}
+            ${analysable ? `<button type="button" class="dh-analysis" aria-expanded="${analysisOpen}" aria-controls="deck-analysis">${analysisOpen ? "Hide analysis" : "Analysis"}</button>` : `<span class="dh-lock">Analysis at ${ANALYSIS_MIN_CARDS} cards</span>`}
+            ${autofill ? `<button type="button" class="dh-analysis dp-autofill">${ICON_WAND}Autofill</button>` : ""}
+          </div>
+        </div>
+        ${path && s.total < ANALYSIS_MIN_CARDS ? deckPathHtml(path) : ""}`;
       el.querySelectorAll("[data-path-step]").forEach((b) => b.addEventListener("click", () => { pathSel = +b.dataset.pathStep; el.querySelector(".dp-path").outerHTML = deckPathHtml(lastDeckPath).replace(/^\s+/, ""); wireDeckPath(el); }));
       wireDeckPath(el);
       if (autofill) el.querySelector(".dp-autofill").addEventListener("click", autofill);
+      el.querySelector("[data-playtest]")?.addEventListener("click", () => $("#saved-playmat-btn").click());
+      const moreBtn = el.querySelector(".dh-more-btn"), menu = el.querySelector(".dh-menu");
+      moreBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; moreBtn.setAttribute("aria-expanded", String(!menu.hidden)); if (!menu.hidden) menu.querySelector("button")?.focus(); });
+      menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); menu.hidden = true; moreBtn.focus(); } });
+      el.querySelector("[data-goldfish]").addEventListener("click", () => { menu.hidden = true; if (deck) openGoldfish(deck); });
+      el.querySelector(".dh-analysis:not(.dp-autofill)")?.addEventListener("click", () => setDeckAnalysisOpen(!analysisOpen));
       const switched = el.dataset.deck !== name;
       el.dataset.deck = name;
       el.hidden = false;
@@ -327,6 +357,7 @@
         $("#deck-progress")?.classList.toggle("stuck", !entry.isIntersecting && entry.boundingClientRect.top < 80);
       }, { rootMargin: "-73px 0px 0px 0px", threshold: 0 }).observe($("#deck-progress-sentinel"));
     }
+    document.addEventListener("click", (e) => { const m = document.querySelector(".dh-menu:not([hidden])"); if (m && !e.target.closest(".dh-more")) { m.hidden = true; m.parentNode.querySelector(".dh-more-btn")?.setAttribute("aria-expanded", "false"); } });
     function hideDeckProgress() { const el = $("#deck-progress"); if (el) { el.hidden = true; el.innerHTML = ""; } }
 
     // Small bottom toast with an optional action (e.g. Undo).
@@ -468,8 +499,7 @@
 
     function renderDeckAnalysis(deck, cards) {
       if (!cards.length) { dA.style.display = "none"; dA.innerHTML = ""; hideDeckProgress(); return; }
-      // Reference material: collapsed until opened (the status card carries "what next").
-      const collapsed = localStorage.getItem("deck_analysis_collapsed") !== "false";
+      const collapsed = false; // the whole panel is shown or hidden from the deck header
       const folderId = deck ? deck.id : state.activeFolder;
       const s = computeDeckStats(cards, folderId);
       const commander = deck && deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
@@ -529,9 +559,7 @@
 
       dA.innerHTML = `
         <div class="da2-actions">
-          <button class="da2-summary" id="da2-collapse-btn" type="button" aria-expanded="${collapsed ? "false" : "true"}" title="${collapsed ? "Show deck analysis" : "Hide deck analysis"}">
-            ${collapseChevronHtml()}<span class="da2-summary-l">Analysis</span>${s.total >= 90 ? `<span class="da2-grade-l ${gradeTone(grade.letter)}" id="da2-grade" title="${grade.score}% weighted health score · ${grade.passed}/${grade.total} checks on target">Grade ${grade.letter}</span>` : ""}
-          </button>
+          <span class="da2-summary-l">Analysis</span>
           <div class="da2-bracket" id="da2-bracket" title="Estimating bracket…">${bracketDialHtml(null)}</div>
           <div class="da2-actions-btns">
             <div class="da2-add">
@@ -584,8 +612,8 @@
           <section class="da2-card" id="da2-opening-hand" hidden></section>
           <section class="da2-card" id="da2-sim"></section>`)}
         </div>`;
-      dA.style.display = "block";
-      dA.classList.toggle("collapsed", collapsed);
+      dA.style.display = analysisOpen ? "block" : "none";
+      dA.classList.remove("collapsed");
       wireDeckTabs();
       wireAddCardsMenu(deck, commander);
       $("#gf-open-btn")?.addEventListener("click", () => { if (deck) openGoldfish(deck); });
@@ -602,7 +630,6 @@
         if (chip) { e.preventDefault(); openCardByName(chip.dataset.card); }
       });
       $("#da-review-btn").addEventListener("click", () => reviewDeckWithAI(cards, folderId, commander, wincons));
-      $("#da2-collapse-btn")?.addEventListener("click", () => setDeckAnalysisOpen(dA.classList.contains("collapsed")));
       if (cached && !reviewing) renderAiExtras(cached); // reviewing already painted its own pending fix-wrap above
       wireDeckAnalysisChips();
       wireDeckProfileLine(deck, cards, folderId);
@@ -636,11 +663,14 @@
       }
     }
 
+    var analysisOpen = (() => { try { return localStorage.getItem("deck_analysis_open") === "true"; } catch { return false; } })();
     function setDeckAnalysisOpen(open) {
-      dA.classList.toggle("collapsed", !open);
-      lsSet("deck_analysis_collapsed", String(!open));
-      const btn = $("#da2-collapse-btn");
-      if (btn) { btn.setAttribute("aria-expanded", String(open)); btn.title = open ? "Hide deck analysis" : "Show deck analysis"; }
+      analysisOpen = open;
+      lsSet("deck_analysis_open", String(open));
+      if (dA.innerHTML) dA.style.display = open ? "block" : "none";
+      const btn = document.querySelector(".dh-analysis:not(.dp-autofill)");
+      if (btn) { btn.setAttribute("aria-expanded", String(open)); btn.textContent = open ? "Hide analysis" : "Analysis"; }
+      if (open) requestAnimationFrame(() => dA.scrollIntoView({ behavior: "smooth", block: "start" }));
     }
     // Open the analysis on a tab and bring a section into view below the sticky bars.
     function showDeckAnalysisSection(tab, target) {
@@ -796,7 +826,7 @@
       const maybeBtn = $("#detail-maybe-btn");
       const detailDeck = activeDeck();
       if (detailDeck && cardFolders(card.id).includes(detailDeck.id) && detailDeck.commanderId !== card.id) {
-        maybeBtn.textContent = isMaybe(detailDeck.id, card.id) ? "Move to main deck" : "Move to Maybe";
+        maybeBtn.textContent = isMaybe(detailDeck.id, card.id) ? "Move to main deck" : "Move to Candidates";
         maybeBtn.style.display = "";
       } else {
         maybeBtn.style.display = "none";

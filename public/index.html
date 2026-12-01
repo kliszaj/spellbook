@@ -218,10 +218,6 @@
             </select>
             <button class="sort-dir-btn" id="saved-sort-dir" data-dir="asc" title="Ascending" aria-label="Ascending"></button>
             <button class="export-btn filters-btn" id="saved-filters-btn" type="button" aria-expanded="false" aria-controls="saved-drawer"><i data-icon="list-filter"></i><span>Filters</span><span class="filters-count" id="saved-filters-count" hidden></span></button>
-            <span class="section-switch" id="saved-section-switch" role="group" aria-label="Deck section" hidden>
-              <button type="button" data-section="main" aria-pressed="true" title="The cards in the deck">Main <b>0</b></button>
-              <button type="button" data-section="maybe" aria-pressed="false" title="Cards set aside, outside the 100. Drop a card here to move it.">Maybe <b>0</b></button>
-            </span>
             <span class="view-switch" id="saved-view-switch" role="group" aria-label="Deck view">
               <button type="button" data-view="cards" aria-pressed="true" title="Card images"><i data-icon="layout-grid"></i><span>Cards</span></button>
               <button type="button" data-view="list" aria-pressed="false" title="List by type, like EDHREC"><i data-icon="list"></i><span>List</span></button>
@@ -230,7 +226,7 @@
             <div class="deck-io">
               <span class="view-showing" id="deck-showing"></span>
               <button class="export-btn" id="deck-gameplan-btn" type="button">Game plan</button>
-              <button class="export-btn" id="saved-playmat-btn" title="Play in Playmat: opens this deck there, ready to import" aria-label="Play in Playmat" hidden>
+              <button class="export-btn" id="saved-playmat-btn" title="Play in Playmat: opens this deck there, ready to import" aria-label="Play in Playmat" hidden data-always-hidden>
                 <i data-icon="play"></i>
               </button>
               <button class="export-btn" id="saved-import-btn" title="Import a card list into this deck" aria-label="Import card list">
@@ -348,7 +344,7 @@
             <div class="card-actions">
               <button id="detail-save-btn">Save</button>
               <button id="detail-flip-btn" style="display:none">Flip</button>
-              <button id="detail-maybe-btn" style="display:none">Move to Maybe</button>
+              <button id="detail-maybe-btn" style="display:none">Move to Candidates</button>
               <button id="detail-combos-btn" style="display:none">Combos</button>
               <button id="detail-edhrec-btn" style="display:none">EDHREC</button>
               <button id="detail-swaps-btn" style="display:none">Cheaper swaps</button>
@@ -539,7 +535,7 @@
   <div class="context-menu" id="card-context-menu">
     <button class="ctx-item" data-act="details">Details</button>
     <button class="ctx-item" data-act="commander" style="display:none">Set as commander</button>
-    <button class="ctx-item" data-act="maybe" style="display:none">Move to Maybe</button>
+    <button class="ctx-item" data-act="maybe" style="display:none">Move to Candidates</button>
     <button class="ctx-item" data-act="pin" style="display:none">Keep when cutting</button>
     <button class="ctx-item danger" data-act="remove" style="display:none">Remove from deck</button>
     <button class="ctx-item" data-act="owned" style="display:none">Mark as owned</button>

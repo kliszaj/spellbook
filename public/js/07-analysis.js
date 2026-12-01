@@ -1218,6 +1218,7 @@
       const mld = detectMassLandDenial(cards);
       const bracket = (hits.length >= 4 || mld) ? 4 : (hits.length >= 1 ? 3 : 2);
       deckBracket[folderId] = bracket; // sent with the AI review as power-level context
+      const hb = $("#dh-bracket"); if (hb) { hb.textContent = `Bracket ${bracket}`; hb.hidden = false; }
       el.innerHTML = bracketDialHtml(bracket);
       el.title = `${hits.length} Game Changer${hits.length === 1 ? "" : "s"}${mld ? ", mass land denial" : ""} → minimum Bracket ${bracket} (${BRACKET_NAMES[bracket]})` + (hits.length ? `\n${hits.join(", ")}` : "");
     }
@@ -1483,7 +1484,7 @@
             <button type="button" class="da2-edhrec-thumb" data-open-card="${esc(x.card.id)}" title="Show ${escAttr(x.card.name)}"><img src="${getCardImage(x.card)}" alt="" loading="lazy" style="width:100%;border-radius:5px;display:block"></button>
             <div class="da2-trim-meta"><div class="da2-edhrec-name">${esc(x.card.name)}</div><div class="da2-edhrec-stats">${esc(x.why)}</div></div>
             <button type="button" class="da2-hand-btn" data-pin-card="${esc(x.card.id)}" title="Never suggest cutting this card">Keep</button>
-            <button type="button" class="da2-hand-btn da2-cut-btn" data-cut-card="${esc(x.card.id)}" title="Move to Maybe">Cut</button>
+            <button type="button" class="da2-hand-btn da2-cut-btn" data-cut-card="${esc(x.card.id)}" title="Move to Candidates">Cut</button>
           </div>`).join("")}
           ${!trimShowAll && sug.length > shown.length ? `<button type="button" class="da2-hand-btn" id="da2-trim-more">Show more options</button>` : ""}
         </div>
@@ -1499,13 +1500,13 @@
             <button type="button" class="da2-edhrec-thumb" data-open-card="${esc(x.card.id)}" title="Show ${escAttr(x.card.name)}"><img src="${getCardImage(x.card)}" alt="" loading="lazy" style="width:100%;border-radius:5px;display:block"></button>
             <div class="da2-trim-meta"><div class="da2-edhrec-name">${esc(x.card.name)}</div><div class="da2-edhrec-stats">${esc(x.why)}</div></div>
             <button type="button" class="da2-hand-btn" data-pin-card="${esc(x.card.id)}" title="Never suggest cutting this card">Keep</button>
-            <button type="button" class="da2-hand-btn da2-cut-btn" data-cut-card="${esc(x.card.id)}" title="Move to Maybe">Cut</button>
+            <button type="button" class="da2-hand-btn da2-cut-btn" data-cut-card="${esc(x.card.id)}" title="Move to Candidates">Cut</button>
           </div>`).join("") : `<div class="da2-edhrec-stats">Nothing to cut here${pinnedCount ? " (pinned cards are hidden)" : ""}.</div>`}
           ${!trimShowAll && cands.length > shown.length ? `<button type="button" class="da2-hand-btn" id="da2-trim-more">Show all ${cands.length}</button>` : ""}
         </div>`;
       }
       return `<div class="da-h">Trimming to 100 · <span class="da2-trim-total">${budget.toCut} to cut</span></div>
-        <div class="da2-vsub">Targets are for the final deck. Categories overlap, so one cut can count twice. Cuts go to Maybe${pinnedCount ? ` · ${pinnedCount} kept` : ""}.</div>
+        <div class="da2-vsub">Targets are for the final deck. Categories overlap, so one cut can count twice. Cuts go to Candidates${pinnedCount ? ` · ${pinnedCount} kept` : ""}.</div>
         ${suggested}<div class="da2-trim-grid">${rows}</div>${list}`;
     }
     let trimSuggestedIds = [];
@@ -1527,7 +1528,7 @@
         const folderId = trimCtx.folderId, ids = trimSuggestedIds.slice();
         ids.forEach((id) => setMaybe(folderId, id, true));
         renderSavedCards();
-        showToast(`Moved ${ids.length} card${ids.length === 1 ? "" : "s"} to Maybe`, { actionLabel: "Undo", ms: 7000, onAction: () => { ids.forEach((id) => setMaybe(folderId, id, false)); renderSavedCards(); } });
+        showToast(`Moved ${ids.length} card${ids.length === 1 ? "" : "s"} to Candidates`, { actionLabel: "Undo", ms: 7000, onAction: () => { ids.forEach((id) => setMaybe(folderId, id, false)); renderSavedCards(); } });
       });
     }
     const TYPE_GUIDE_ROWS = [
