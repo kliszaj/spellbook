@@ -119,6 +119,37 @@ For development with auto-reload:
 npm run dev
 ```
 
+## Playtesting in Playmat
+
+Spellbook can hand a deck to Playmat (a web client for XMage) so you can playtest it
+straight away.
+
+1. **Run Playmat** somewhere your browser can reach, for example on the same Unraid
+   server (`https://10.0.0.240:8443`). Its version needs the deck import screen at
+   `/import`, the same one its "Send to Playmat" bookmarklet uses.
+2. **Tell Spellbook where it is.** Open Settings (the gear, top right) and paste
+   Playmat's address into **Playmat**, then Save. Only the origin is kept (scheme, host
+   and port), so `https://10.0.0.240:8443/anything` is stored as
+   `https://10.0.0.240:8443`. Without a scheme, `https://` is assumed. Leave the field
+   blank to turn the integration off.
+3. **Playtest.** Open a deck and press **▶ Playtest** in the deck header. Playmat opens
+   in a new tab with the deck in its import sheet; confirm it there. The ▾ next to the
+   button offers **Goldfish in Spellbook** instead, which needs no Playmat.
+
+What gets sent:
+
+- The commander and the main deck as a plain list with quantities (`1 Sol Ring`,
+  `14 Forest`), under `Commander` and `Deck` headings.
+  Candidates (cards set aside outside the 100) are left out.
+- The list travels in the URL fragment (`/import#deck=…`, base64url JSON with the deck
+  name and a link back to Spellbook). Browsers never send the fragment to a server, so
+  the list goes from one tab to the other without passing through either backend.
+- Decks over about 200 KB of list text are refused (Playmat's own limit); a normal
+  100-card deck is a few KB.
+
+If nothing opens, check that your browser allows pop-ups from Spellbook, and that the
+Playmat address uses the same scheme (`http`/`https`) Playmat actually serves.
+
 ## Persistence & sync
 
 Shared state lives in `DATA_DIR/state.json` (default `./data`): saved cards, decks,
