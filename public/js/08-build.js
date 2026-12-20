@@ -541,7 +541,7 @@
         cards, folderId, commander, roleDetails,
         edhrecByName: ed?.status === "ready" ? new Map((ed.data.cards || []).map((c) => [edhrecNameKey(c.name), c])) : null,
       };
-      gapCtx = { deck, folderId, commander, colors, gaps, trim: trimCtx };
+      gapCtx = { deck, folderId, commander, colors, gaps, trim: trimCtx, items: grade.items, total: s.total, swaps: Array.isArray(cached?.swaps) ? cached.swaps : [] };
       const pane = (k, html) => `<div class="da2-pane" id="da2-pane-${k}" role="tabpanel" aria-labelledby="da2-tab-${k}" data-pane="${k}" hidden>${html}</div>`;
       const basics = basicsSuggestionHtml(cards, folderId, sources, profile.landTarget[0], s.lands);
       keepPanelPlace(() => { dA.innerHTML = `
@@ -589,7 +589,7 @@
         const chip = e.target.closest(".da2-card-chip");
         if (chip) { e.preventDefault(); openCardByName(chip.dataset.card); }
       });
-      $("#da-review-btn").addEventListener("click", () => reviewDeckWithAI(cards, folderId, commander, wincons));
+      $("#da-review-btn").addEventListener("click", () => reviewDeckWithAI(cards, folderId, commander, wincons, { items: grade.items, gaps, total: s.total }));
       wireTargetRows();
       wireDeckProfileLine(deck, cards, folderId);
       enhanceBracket(cards, folderId);
@@ -625,8 +625,21 @@
     // before the await, since an async re-render triggered by something else (profiles/
     // EDHREC loading) may have replaced the panel — and with it those elements — while
     // this was in flight.
-    async function reviewDeckWithAI(cards, folderId, commander, winConditions) {
-      if (!state.hasApiKey) return askForKey("The AI review needs an AI key.", () => reviewDeckWithAI(cards, folderId, commander, winConditions));
+    // Owned cards that fit the deck and aren't in it, cut down to a short list by ownedForReview.
+    async function ownedCardsForReview(cards, commander, colors, gaps) {
+      if (!hasCollection()) return [];
+      const ready = commander && edhrecCache.get(commanderSlug(commander.name));
+      const ed = ready?.status === "ready" ? ready.data
+        : commander ? await Promise.race([edhrecPage(commander.name).catch(() => null), new Promise((r) => setTimeout(r, 4000, null))]) : null;
+      const rates = new Map((ed?.cards || []).map((c) => [edhrecNameKey(c.name), c.inclusion || 0]));
+      const inDeck = new Set(cards.map((c) => edhrecNameKey(c.name)));
+      const fits = collectionIndex.list.map((x) => x.card).filter((c) => !isBasicLand(c) && !inDeck.has(edhrecNameKey(c.name))
+        && (c.legalities?.commander ?? "legal") === "legal" && (c.color_identity || []).every((x) => colors.includes(x)));
+      return ownedForReview(fits, gaps, { fills: fillsGap, playRate: (c) => rates.get(edhrecNameKey(c.name)) ?? null });
+    }
+    // `numbers` = { items, gaps, total } behind the chips on screen when the button was pressed.
+    async function reviewDeckWithAI(cards, folderId, commander, winConditions, numbers) {
+      if (!state.hasApiKey) return askForKey("The AI review needs an AI key.", () => reviewDeckWithAI(cards, folderId, commander, winConditions, numbers));
       if (daReviewInFlight.has(folderId)) return; // this deck's review is already running — ignore the click
       daReviewInFlight.add(folderId);
       rerenderDeckAnalysisIfActive(folderId); // paint the disabled "Analyzing…" button + pending note now
@@ -636,15 +649,20 @@
         // (about half the tokens); unprofiled cards fall back to the rules text.
         const payload = cards.slice(0, 250).map((c) => {
           const summary = profileCache.get(cardOracleId(c))?.summary || "";
-          return { name: c.name, type_line: c.type_line || "", cmc: c.cmc || 0, ...(summary ? { summary } : { oracle_text: getOracleText(c) }) };
+          return { name: c.name, type_line: c.type_line || "", cmc: c.cmc || 0, ...(isPinned(folderId, c.id) ? { pinned: true } : {}), ...(summary ? { summary } : { oracle_text: getOracleText(c) }) };
         });
+        const colors = deckColors(cards, commander);
+        const owned = await ownedCardsForReview(cards, commander, colors, numbers.gaps);
         const res = await fetch("/api/deck-review", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             cards: payload,
             commander: commander?.name || "",
             commanderText: commander ? `${commander.type_line || ""} :: ${getOracleText(commander)}` : "",
-            colorIdentity: deckColors(cards, commander),
+            colorIdentity: colors,
+            deckSize: numbers.total,
+            ...reviewNumbers(numbers.items, numbers.gaps),
+            owned,
             bracket: deckBracket[folderId] ?? null,
             gamePlan: state.deckNotes[folderId] || "",
             winConditions: winConditions || [],

@@ -617,6 +617,48 @@
       return list.map((x, i) => ({ x, i })).sort((a, b) => Number(b.x.owned) - Number(a.x.owned) || score(b.x) - score(a.x) || a.i - b.i).map(({ x }) => x);
     }
 
+    // ── The AI review: what it's told, and whether a swap it suggests still holds ──
+    // The same checks and to-do titles the chips show, so the advice can't argue with them.
+    function reviewNumbers(items, gaps) {
+      return {
+        targets: items.map((it) => ({ label: GAP_COPY[it.key]?.label || it.label, value: String(it.valueLabel ?? it.value), range: targetRange(it.lo, it.hi), status: it.status })),
+        gaps: gaps.map((g) => g.title || g.label),
+      };
+    }
+    // The owned cards worth telling it about: a few for each job the deck is short on, then what
+    // this commander's decks often play. At most 40 names, each once. `playRate` is null when
+    // EDHREC doesn't list the card.
+    function ownedForReview(cards, gaps, { fills, playRate }) {
+      const rows = cards.map((card) => ({ card, rate: playRate(card) }))
+        .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || (a.card.edhrec_rank || 1e9) - (b.card.edhrec_rank || 1e9));
+      const used = new Set(), out = [];
+      const take = (job, max, want) => {
+        const names = rows.filter((r) => !used.has(r.card.name) && want(r)).slice(0, Math.min(max, 40 - used.size)).map((r) => r.card.name);
+        names.forEach((n) => used.add(n));
+        if (names.length) out.push({ job, names });
+      };
+      gaps.filter((g) => g.kind === "add" && g.key !== "fill").forEach((g) => take(g.label, 8, (r) => fills(g.key, r.card)));
+      take("Often played with this commander", 12, (r) => r.rate != null);
+      return out;
+    }
+    // Front face only, without accents, punctuation or case: models don't always copy a name exactly.
+    function looseName(name) { return String(name || "").split(" // ")[0].normalize("NFD").replace(/[^A-Za-z0-9]/g, "").toLowerCase(); }
+    // Checks one suggested swap against the deck as it is now. `lookup(name)` gives the Scryfall
+    // card, null when there is no such card, or undefined while it isn't loaded.
+    // state: "ready", "loading", "done" (already swapped) or "drop" (don't show it).
+    function swapStatus(swap, { main, maybe, commanderId, isPinned, colors, lookup }) {
+      const find = (list, name) => list.find((c) => looseName(c.name) === looseName(name)) || null;
+      const drop = { state: "drop" };
+      const cut = find(main, swap.cut), there = find(main, swap.add);
+      if (there) { const was = find(maybe, swap.cut); return !cut && was ? { state: "done", cut: was, add: there } : drop; }
+      if (!cut || cut.id === commanderId || isPinned(cut.id) || /^Basic\b.*\bLand\b/.test(cut.type_line || "")) return drop;
+      const waiting = find(maybe, swap.add);
+      const add = waiting || lookup(swap.add);
+      if (add === undefined) return { state: "loading", cut };
+      if (!add || find(main, add.name) || add.legalities?.commander !== "legal" || !(add.color_identity || []).every((c) => colors.includes(c))) return drop;
+      return { state: "ready", cut, add, fromCandidates: Boolean(waiting) };
+    }
+
     // ── Game plan, win conditions and curve shape ───────────────────────
     // What the deck is built around, read from the commander's rules text and the identity
     // tags, then matched against each card. `en` cards make the plan happen, `pay` cards
@@ -1431,7 +1473,8 @@
     function fixRowsHtml(data) {
       // Reviews since the "full analysis" prompt carry paired swaps with reasons; older
       // cached reviews only have add/trim name lists.
-      if (Array.isArray(data.swaps) && data.swaps.length) return swapRowsHtml(data.swaps) + fullAnalysisHtml(data);
+      // The swaps are filled in by renderSwaps once the tab is open.
+      if (Array.isArray(data.swaps) && (data.swaps.length || data.planRead)) return `<div class="sw" id="da2-swaps"></div>${fullAnalysisHtml(data)}`;
       const add = Array.isArray(data.add) ? data.add : [];
       const trim = Array.isArray(data.trim) ? data.trim : [];
       const addChips = add.length ? add.map((n) => fixCardChip(n, "add")).join("") : `<span class="da2-chip muted">no clear adds</span>`;
@@ -1449,12 +1492,76 @@
       }
       return ownedNames.names.has(edhrecNameKey(name));
     }
-    function swapRowsHtml(swaps) {
-      const rows = swaps.map((s) => `<div class="da2-swap">
-          <div class="da2-swap-cards">${fixCardChip(s.cut, "trim")}<span class="da2-swap-arrow" aria-hidden="true">→</span>${fixCardChip(s.add, "add")}${ownsCardNamed(s.add) ? `<span class="owned-inline">Owned</span>` : ""}</div>
-          <div class="da2-swap-why">${esc(s.reason)}</div>
-        </div>`).join("");
-      return `<div class="da2-swaps"><span class="da2-fixlbl add">Swaps</span><div class="da2-swap-list">${rows}</div></div>`;
+    // ── The AI review's swaps, as pictures ──────────────────────────────
+    // The server already dropped cuts that aren't in the deck; here the new cards are loaded from
+    // Scryfall the first time the tab is open, and swapStatus hides any that don't exist, aren't
+    // legal or don't fit the deck as it is now.
+    const swapCards = new Map(); // looseName -> Scryfall card, or null when there is no such card
+    let swapLoad = "";           // "" | "loading" | "error"
+    let swapShown = [];          // the swaps on screen, in order: { swap, state, cut, add, fromCandidates }
+    async function loadSwapCards(names) {
+      swapLoad = "loading";
+      try {
+        const found = await scryfallByNames(names, { strict: true });
+        const byLoose = new Map([...found.values()].map((c) => [looseName(c.name), c]));
+        names.forEach((n) => swapCards.set(looseName(n), byLoose.get(looseName(n)) || null));
+        swapLoad = "";
+      } catch (e) { swapLoad = "error"; }
+      keepPanelPlace(renderSwaps);
+    }
+    function currentSwaps() {
+      const { folderId, commander, colors, swaps } = gapCtx;
+      const all = getFolderCards(folderId);
+      const ctx = {
+        main: all.filter((c) => !isMaybe(folderId, c.id)), maybe: all.filter((c) => isMaybe(folderId, c.id)),
+        commanderId: commander?.id, isPinned: (id) => isPinned(folderId, id), colors, lookup: (n) => swapCards.get(looseName(n)),
+      };
+      return swaps.map((swap) => {
+        const x = { swap, ...swapStatus(swap, ctx) };
+        const owned = x.add && ownedQty(collectionIndex, x.add) > 0;
+        // Add the printing you own, unless a copy is already waiting in Candidates.
+        return { ...x, owned, add: (x.state === "ready" && owned && !x.fromCandidates && collectionIndex.byOracle.get(cardOracleId(x.add))?.card) || x.add };
+      }).filter((x) => x.state !== "drop");
+    }
+    function swapsHtml() {
+      const tile = (x, i, side) => {
+        const card = x[side], what = side === "cut" ? "Cut" : "Add";
+        if (!card) return `<div class="gc-sk" role="status" aria-label="Finding ${escAttr(x.swap.add)}"></div>`;
+        return `<button type="button" class="gc-pick" data-swap-card="${i}:${side}" title="${escAttr(card.name)}" aria-label="${what} ${escAttr(card.name)}: show the card">
+          <span class="gc-art"><img src="${escAttr(artCropOf(card))}" alt="" loading="lazy" onerror="this.remove()"></span><span class="sw-sign ${side}" aria-hidden="true">${side === "cut" ? "−" : "+"}</span><b>${esc(frontFaceName(card.name))}</b>${side === "add" && x.owned ? "<small>You own it</small>" : ""}</button>`;
+      };
+      const failed = swapLoad === "error" && swapShown.some((x) => x.state === "loading");
+      const rows = swapShown.filter((x) => !(failed && x.state === "loading")).map((x) => {
+        const i = swapShown.indexOf(x);
+        return `<li class="sw-row${x.state === "done" ? " done" : ""}"><div class="sw-cards">${tile(x, i, "cut")}<span class="sw-arrow" aria-hidden="true">→</span>${tile(x, i, "add")}</div>
+          <div class="sw-text"><p>${esc(x.swap.reason)}</p>${x.state === "done" ? `<span class="sw-done">${icon("check")}Swapped</span>`
+            : `<button type="button" class="gc-btn sw-go" data-swap-go="${i}" ${x.state === "ready" ? `aria-label="Swap ${escAttr(x.cut.name)} for ${escAttr(x.add.name)}"` : "disabled"}>Swap</button>`}</div></li>`;
+      }).join("");
+      return `<div class="da-h">Swaps</div>
+        ${rows ? `<ul class="sw-list">${rows}</ul>` : failed ? "" : `<p class="gc-why">No suggested swap fits the deck as it is now.</p>`}
+        ${failed ? `<div class="gc-err" role="alert">Couldn't load the suggested cards.<button type="button" class="da2-hand-btn" data-swap-retry>Try again</button></div>` : ""}
+        ${rows ? `<span class="gc-note">Cuts go to Candidates</span>` : ""}`;
+    }
+    function renderSwaps() {
+      const el = $("#da2-swaps");
+      if (!el || !gapCtx || gapCtx.folderId !== state.activeFolder || daDetails !== "ai") return;
+      swapShown = currentSwaps();
+      const missing = swapShown.filter((x) => x.state === "loading").map((x) => x.swap.add);
+      if (missing.length && !swapLoad) loadSwapCards(missing);
+      el.innerHTML = swapsHtml();
+    }
+    function applySwap(i) {
+      const x = swapShown[i], { folderId } = gapCtx;
+      if (x?.state !== "ready") return;
+      const set = (on) => {
+        setMaybe(folderId, x.cut.id, on);
+        if (x.fromCandidates) setMaybe(folderId, x.add.id, !on); else setCardFolder(x.add, folderId, on);
+      };
+      hideCardPreview();
+      set(true);
+      renderSavedCards();
+      (dA.querySelector("[data-swap-go]:not(:disabled)") || $("#da-review-btn"))?.focus({ preventScroll: true });
+      showToast(`Swapped ${frontFaceName(x.cut.name)} for ${frontFaceName(x.add.name)}`, { actionLabel: "Undo", ms: 7000, onAction: () => { set(false); renderSavedCards(); } });
     }
     let daFullOpen = false; // keeps the Full analysis section open across re-renders
     function fullAnalysisHtml(data) {
@@ -2057,7 +2164,8 @@
       if (!r.ok) throw new Error(d.error || "Couldn't reach EDHREC.");
       return d;
     }
-    async function scryfallByNames(names) {
+    // `strict` throws when a request fails, so a missing name really means there is no such card.
+    async function scryfallByNames(names, { strict = false } = {}) {
       const byName = new Map();
       const uniq = [...new Set(names)];
       for (let i = 0; i < uniq.length; i += 75) {
@@ -2065,6 +2173,7 @@
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ identifiers: uniq.slice(i, i + 75).map((n) => ({ name: n })) }),
         });
+        if (!res.ok && strict) throw new Error("Scryfall didn't answer.");
         if (res.ok) ((await res.json()).data || []).forEach((c) => {
           byName.set(c.name.toLowerCase(), c);
           byName.set(frontFaceName(c.name).toLowerCase(), c);
@@ -2337,7 +2446,7 @@
     let daOpenGap = null;   // key of the open chip
     let daDetails = null;   // open Details tab, or null
     let daPicks = new Map(); // gap key -> { ids: Set, touched } of ticked cards
-    let gapCtx = null;      // { deck, folderId, commander, colors, cards, gaps, trim }
+    let gapCtx = null;      // { deck, folderId, commander, colors, gaps, trim, items, total, swaps }
     const DA_TABS = [["targets", "Targets"], ["mana", "Mana"], ["plan", "Game plan"], ["goldfish", "Goldfish"], ["ai", "AI review"]];
 
     function gapChipsHtml(gaps, items) {
@@ -2493,6 +2602,7 @@
     function openDetails(tab) { daDetails = tab; daOpenGap = null; syncDeckPanel(); }
     function syncDeckPanel() {
       renderGapTray();
+      renderSwaps();
       dA.querySelectorAll("[data-gap]").forEach((b) => { if (b.classList.contains("gc-chip")) b.setAttribute("aria-expanded", String(b.dataset.gap === "colours" ? daDetails === "mana" : b.dataset.gap === daOpenGap)); });
       dA.querySelectorAll("[data-details]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.details ? b.dataset.details === daDetails : Boolean(daDetails))));
       const box = $("#gc-details");
@@ -2506,7 +2616,7 @@
     // A full repaint replaces every element, so put the keyboard focus and sideways scroll back.
     function keepPanelPlace(paint) {
       const a = dA.contains(document.activeElement) ? document.activeElement : null;
-      const at = a && ["gap", "details", "pick", "daTab", "roleKey"].filter((k) => a.dataset[k] !== undefined).map((k) => `[data-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}="${CSS.escape(a.dataset[k])}"]`)[0];
+      const at = a && ["gap", "details", "pick", "daTab", "roleKey", "swapGo", "swapCard"].filter((k) => a.dataset[k] !== undefined).map((k) => `[data-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}="${CSS.escape(a.dataset[k])}"]`)[0];
       const scroll = [".gc-row", ".gc-picks", ".da2-tabs"].map((s) => [s, dA.querySelector(s)?.scrollLeft || 0]);
       paint();
       scroll.forEach(([s, x]) => { const el = dA.querySelector(s); if (el && x) el.scrollLeft = x; });
@@ -2553,6 +2663,9 @@
       else if (has("gapSearch")) { const gap = currentGap(); if (gap) guidedSearch(deck, { role: gap.key, label: gap.label, want: gap.want, query: `${gapQuery(gap.key)} id<=${colors.join("").toLowerCase() || "c"}` }); }
       else if (has("gapAutofill")) openAutofill(deck, commander);
       else if (has("gapStaples")) addStaplesToDeck(deck, commander);
+      else if (has("swapGo")) applySwap(Number(d.swapGo));
+      else if (has("swapRetry")) { swapLoad = ""; renderSwaps(); }
+      else if (has("swapCard")) { const card = pickCard(e); if (card) showDetail(card); }
     });
     dA.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && (daOpenGap || daDetails)) {
@@ -2569,7 +2682,13 @@
       }
     });
     // The whole card on hover, and its menu (or details) on right-click or long-press.
-    const pickCard = (e) => { const b = e.target.closest?.("[data-pick]"); return b ? gapShown.find((x) => x.card.id === b.dataset.pick)?.card : null; };
+    const pickCard = (e) => {
+      const b = e.target.closest?.("[data-pick], [data-swap-card]");
+      if (!b) return null;
+      if (b.dataset.pick) return gapShown.find((x) => x.card.id === b.dataset.pick)?.card;
+      const [i, side] = b.dataset.swapCard.split(":");
+      return swapShown[i]?.[side];
+    };
     dA.addEventListener("mousemove", (e) => { if (isPhoneNow()) return; const card = pickCard(e); if (card) showCardPreview(card, e.clientX, e.clientY); else hideCardPreview(); });
     dA.addEventListener("mouseleave", () => hideCardPreview());
     dA.addEventListener("contextmenu", (e) => {
@@ -2577,7 +2696,8 @@
       if (!card) return;
       e.preventDefault(); e.stopPropagation();
       hideCardPreview();
-      if (currentGap()?.kind === "cut") openCardContextMenu(card, e.clientX, e.clientY); else showDetail(card);
+      const side = e.target.closest("[data-swap-card]")?.dataset.swapCard;
+      if (side ? side.endsWith(":cut") : currentGap()?.kind === "cut") openCardContextMenu(card, e.clientX, e.clientY); else showDetail(card);
     });
 
     // ── Details: Targets ────────────────────────────────────────────────

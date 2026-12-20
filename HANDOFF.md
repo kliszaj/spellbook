@@ -183,7 +183,25 @@ The panel (`#deck-analysis`, always on from `ANALYSIS_MIN_CARDS`) is three thing
 
 State lives in `daOpenGap`, `daDetails` and `daPicks`, kept across re-renders and reset per deck.
 The AI review appears in one place, `aiReviewHtml`, and is cached per deck in `localStorage`
-(`deck_reviews`). Its card names are `.da2-card-chip`s; clicking one opens the card.
+(`deck_reviews`). Its key cards are `.da2-card-chip`s; clicking one opens the card.
+
+How a review runs (`lib/deck-review.js` holds everything but the call itself, which is
+`reviewDeck` in `server.js`):
+
+- **Sent**: the card list (pinned cards marked), the targets and to-do titles behind the chips
+  (`reviewNumbers`), and up to 40 owned cards that fit, grouped by what the deck is short on
+  (`ownedForReview`). The prompt says to take the app's numbers as given.
+- **Providers**: both get the same prompt, tags and fields. Anthropic enforces `deckReviewSchema`;
+  OpenAI runs in JSON mode with the schema written into the prompt.
+- **Checked on the server** (`checkReviewNames`): cuts must be in the deck and not the commander,
+  pinned or a basic land; adds must not be in it; no card twice; key cards must be in the deck.
+- **Checked in the browser** (`swapStatus`, on every render): the add exists on Scryfall, is
+  Commander legal and fits the colours, and the cut still holds for the deck as it is now. This
+  also covers reviews saved before these checks, so the cache version didn't change.
+- **Shown** by `renderSwaps`, only while the tab is open; `applySwap` does the swap and its Undo.
+
+A review's identity tags can shift the targets once it's back, so the chips may move after a
+first review; its swaps were written against the targets from before.
 
 Deck identity is **AI-derived and read-only**. Analyze sends the commander, the
 card list, and heuristic win-condition signals to the chosen provider; the provider

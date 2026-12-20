@@ -65,8 +65,11 @@ Under the deck's name, a row of small buttons shows only what's off target, such
     official Commander bracket the deck fits (December 2026 rules, from the Game Changers
     list, fast mana, extra turns and mass land denial; two-card combos aren't checked).
   - **Goldfish** — play the deck alone, check opening hands, and simulate turns 1–5.
-  - **AI review** — optional. A verdict, swaps with reasons and the deck's identity. Saved per
-    deck, so opening it again costs nothing.
+  - **AI review** — optional. A verdict, swaps with reasons and the deck's identity. It works from
+    the same targets as the buttons and favours cards you own. Swaps are shown as pictures; press
+    **Swap** to move the cut to Candidates and add the new card, with Undo. Suggestions that
+    aren't real, legal, in your colours or would cut your commander or a pinned card are left
+    out. Saved per deck, so opening it again costs nothing.
 
 Analysis starts at 60 cards. The deck's grade and bracket sit beside the mode buttons.
 

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { readAppSource } from "./lib/app-source.mjs";
 
-const [server, client] = await Promise.all([
-  readFile(new URL("../server.js", import.meta.url), "utf8"),
+const [review, client] = await Promise.all([
+  readFile(new URL("../lib/deck-review.js", import.meta.url), "utf8"),
   Promise.resolve(readAppSource()),
 ]);
 
@@ -11,10 +11,10 @@ const requireText = (source, text, description) => {
   if (!source.includes(text)) errors.push(`Missing ${description}.`);
 };
 
-requireText(server, "DECK_IDENTITY_TAGS", "the allowed deck-identity catalog");
-requireText(server, '"identityTags"', "identityTags in the AI response contract");
-requireText(server, "Do not use Aristocrats merely because", "the sacrifice versus Aristocrats guardrail");
-requireText(server, "Commander: ${commander", "commander context in the AI request");
+requireText(review, "DECK_IDENTITY_TAGS", "the allowed deck-identity catalog");
+requireText(review, '"identityTags"', "identityTags in the AI response contract");
+requireText(review, "Do not use Aristocrats merely because", "the sacrifice versus Aristocrats guardrail");
+requireText(review, "Commander: ${commander", "commander context in the AI request");
 requireText(client, "IDENTITY_TAG_LENSES", "the hidden identity-to-lens map");
 requireText(client, "deckIdentityHtml", "the read-only deck identity renderer");
 requireText(client, "const DECK_REVIEW_CACHE_VERSION = 3", "the identity-aware cache version");

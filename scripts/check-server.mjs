@@ -12,10 +12,10 @@ const freePort = () => new Promise((resolve) => {
   const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => resolve(port)); });
 });
 
-async function startServer(dataDir) {
+async function startServer(dataDir, nodeArgs = []) {
   const port = await freePort();
   const env = { ...process.env, PORT: String(port), DATA_DIR: dataDir, ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" };
-  const child = spawn(process.execPath, ["server.js"], { cwd: new URL("..", import.meta.url), env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...nodeArgs, "server.js"], { cwd: new URL("..", import.meta.url), env, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
   child.stdout.on("data", (d) => (output += d));
   child.stderr.on("data", (d) => (output += d));
@@ -185,6 +185,30 @@ test("malformed ops are dropped, not saved", async () => {
     assert.deepEqual(state.membership, { b: ["ok"] });
     assert.deepEqual(state.quantities, { ok: { c: 3 } });
     assert.equal(state.savedCards.length, 0);
+  } finally { srv.stop(); }
+});
+
+test("a deck review sends the app's numbers to the provider and drops swaps the deck rules out", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "spellbook-server-"));
+  await writeFile(join(dir, "state.json"), JSON.stringify({ ...deckState(), openaiApiKey: "test-key", preferredAiProvider: "openai" }));
+  // Stands in for OpenAI inside the server process: no request leaves this machine. The verdict echoes the prompt check.
+  const stub = `globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith("https://api.openai.com/")) throw new Error("blocked");
+    const user = JSON.parse(init.body).messages[1].content;
+    const reply = { verdict: user.includes("Ramp 1 (target 8–12, too few)") ? "numbers received" : "numbers missing", planRead: "Wins.", swaps: [
+      { cut: "Sol Ring", add: "Arcane Signet", reason: "pinned" }, { cut: "Opt", add: "Ponder", reason: "fine" }, { cut: "Boss", add: "Brainstorm", reason: "commander" } ] };
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) } }], usage: {} }));
+  };`;
+  const srv = await startServer(dir, ["--import", `data:text/javascript,${encodeURIComponent(stub)}`]);
+  try {
+    const res = await json(srv.base, "/api/deck-review", "POST", {
+      commander: "Boss", colorIdentity: ["U"], cards: [{ name: "Boss" }, { name: "Sol Ring", pinned: true }, { name: "Opt" }],
+      targets: [{ label: "Ramp", value: "1", range: "8–12", status: "low" }], gaps: ["Add 7 ramp cards"],
+    });
+    const data = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(data));
+    assert.equal(data.verdict, "numbers received");
+    assert.deepEqual(data.swaps, [{ cut: "Opt", add: "Ponder", reason: "fine" }]);
   } finally { srv.stop(); }
 });
 
