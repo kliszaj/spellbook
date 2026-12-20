@@ -40,6 +40,8 @@
   </nav>
   <div class="m-scrim" id="m-scrim"></div>
   <div class="m-sheet" id="m-sheet" role="dialog" aria-label="Choose"></div>
+  <div class="ctx-pop" id="ctx-pop" role="dialog" aria-label="Choose" hidden></div>
+  <style id="focus-mark"></style>
   <div class="cmdk-scrim" id="cmdk" hidden>
     <div class="cmdk" role="dialog" aria-modal="true" aria-label="Command palette">
       <input id="cmdk-input" type="text" placeholder="Jump to a deck, find a card, run an action…" autocomplete="off" spellcheck="false" aria-controls="cmdk-list">
@@ -89,14 +91,12 @@
     <div class="gf-sheet-scrim" id="gf-sheet-scrim" hidden></div>
     <div class="gf-sheet" id="gf-sheet" hidden><span class="gf-grab"></span><div id="gf-sheet-card"></div><div class="gf-sheet-acts"><button class="gf-btn ghost" type="button" id="gf-sheet-close">Keep in hand</button><button class="gf-btn" type="button" id="gf-sheet-play">Play</button></div></div>
   </div>
-
   <main>
     <div class="app-shell" id="app-shell">
-      <aside class="side-menu search-mode" id="side-menu" aria-label="Spellbook navigation">
-        <div class="rail-header">
-          <span class="rail-icon-label" id="rail-icon" title="Recents" aria-label="Recents"><i data-icon="history"></i></span>
-          <button class="panel-toggle" id="nav-collapse-btn" title="Collapse recents" aria-label="Collapse recents" aria-expanded="true"><i data-icon="chevron-left"></i></button>
-        </div>
+      <aside class="side-menu" id="side-menu">
+        <nav class="deck-rail" id="deck-rail" aria-label="Decks"></nav>
+        <!-- Lists shown in a popover (desktop) or a sheet (phone); they live here in between. -->
+        <div class="panel-store">
         <div class="rail-section workspace-section">
           <div class="rail-label">Workspace</div>
           <button class="rail-tab active" data-tab="search">
@@ -127,6 +127,7 @@
         <div class="rail-section cache-section">
           <div class="rail-label">Cached results</div>
           <div class="cache-list" id="cache-list"></div>
+        </div>
         </div>
       </aside>
 
@@ -318,7 +319,10 @@
       <aside class="detail-panel empty" id="detail-panel" aria-label="Card details">
         <div class="detail-header">
           <span class="detail-header-title">Card</span>
-          <button class="panel-toggle" id="detail-collapse-btn" title="Hide card panel" aria-label="Hide card panel" aria-expanded="true"><i data-icon="chevron-right"></i></button>
+          <button class="panel-toggle" type="button" id="focus-prev" title="Previous card (←)" aria-label="Previous card"><i data-icon="chevron-left"></i></button>
+          <button class="panel-toggle" type="button" id="focus-next" title="Next card (→)" aria-label="Next card"><i data-icon="chevron-right"></i></button>
+          <button class="panel-toggle" type="button" id="focus-pin" title="Keep open beside the cards" aria-label="Keep open beside the cards" aria-pressed="false"><i data-icon="pin"></i></button>
+          <button class="panel-toggle" type="button" id="focus-close" title="Close (Esc)" aria-label="Close"><i data-icon="x"></i></button>
         </div>
         <div class="focus-card-pane" id="focus-card-pane">
         <div class="detail-empty">

@@ -160,10 +160,32 @@
       document.addEventListener("dragstart", () => { if (mbDrag) host.classList.add("dragging"); });
       document.addEventListener("dragend", () => host.classList.remove("dragging"));
       document.addEventListener("drop", () => host.classList.remove("dragging"));
+      // Header: previous / next, pin, close.
+      $("#focus-prev").addEventListener("click", () => stepFocus(-1));
+      $("#focus-next").addEventListener("click", () => stepFocus(1));
+      $("#focus-close").addEventListener("click", closeFocus);
+      $("#focus-pin").addEventListener("click", () => {
+        focusUi.pinned = !focusUi.pinned;
+        lsSet("focus_pinned", focusUi.pinned ? "1" : "0");
+        if (!focusUi.pinned && !state.detailCard) return closeFocus();
+        updateFocusStack();
+      });
+      // Esc closes, ←/→ step through the cards. Capture phase, so a dialog or menu on top
+      // still counts as open here and handles the key itself.
+      document.addEventListener("keydown", (e) => {
+        if (isPhoneNow() || !focusUi.open || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        if (!["Escape", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+        if (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+        if (document.querySelector(".af-scrim:not([hidden]), .modal-overlay.visible, .card-lightbox:not([hidden]), .gf:not([hidden]), .cmdk-scrim:not([hidden]), .context-menu.visible, .save-popover.visible, .ctx-pop:not([hidden])")) return;
+        if (e.key === "Escape") closeFocus();
+        else if (state.detailCard && !(state.activeTab === "saved" && deckSection === "cut") && !e.target.closest("[role='tablist'], .dh-modes")) { e.preventDefault(); stepFocus(e.key === "ArrowRight" ? 1 : -1); }
+      }, true);
+      focusWide.addEventListener?.("change", () => updateFocusStack());
+      window.addEventListener("resize", () => updateFocusStack());
     })();
 
     // ═══ Phone layout (≤ 760px): bottom tabs, context switcher, sheets, long-press ═══
-    // Desktop is untouched: every behaviour here is gated on isPhone().
+    // Sheets and gestures are gated on isPhone(); on desktop the pickers open as a popover.
     const phoneMq = window.matchMedia("(max-width: 760px)");
     const isPhone = () => phoneMq.matches;
     const mScrim = $("#m-scrim");
@@ -171,13 +193,13 @@
     // On phone the relevant side-panel section (decks / binders / recents) is moved into the
     // standalone sheet while it's open, then put back, so its listeners and renderers keep working.
     let borrowed = null;
-    function borrowSection() {
+    function borrowSection(into = sidePanel) {
       returnSection();
       const sel = state.activeTab === "saved" ? ".folders-section" : state.activeTab === "collection" ? ".binders-section" : ".history-section";
       const sec = $("#side-menu " + sel);
       if (!sec) return;
       borrowed = { sec, parent: sec.parentNode, next: sec.nextSibling };
-      sidePanel.appendChild(sec);
+      into.appendChild(sec);
     }
     function returnSection() {
       if (!borrowed) return;
@@ -237,7 +259,64 @@
       }
       $("#m-ctx-icon").innerHTML = state.activeTab === "search" ? ICON_RECENTS : ICON_FOLDER;
     }
-    $("#m-ctx").addEventListener("click", () => { updateMobileCtx(); borrowSection(); openSheet(sidePanel); });
+    // Open this tab's list (decks, binders or recent searches) from `anchor`.
+    const ctxPop = $("#ctx-pop");
+    let popAnchor = null;
+    function openPicker(anchor, { focus = true } = {}) {
+      updateMobileCtx();
+      if (isPhone()) { borrowSection(); openSheet(sidePanel); return; }
+      if (popAnchor === anchor) { if (focus) closePicker(); return; }
+      closePicker();
+      borrowSection(ctxPop);
+      popAnchor = anchor;
+      anchor.setAttribute("aria-expanded", "true");
+      ctxPop.hidden = false;
+      const r = anchor.getBoundingClientRect(), fromRail = Boolean(anchor.closest("#deck-rail"));
+      const w = anchor.matches(".search-bar") ? r.width : 320;
+      ctxPop.style.width = w + "px";
+      ctxPop.style.maxHeight = Math.max(200, innerHeight - (fromRail ? 88 : r.bottom + 18)) + "px";
+      ctxPop.style.left = Math.max(8, Math.min(fromRail ? r.right + 12 : r.left, document.documentElement.clientWidth - w - 8)) + "px";
+      ctxPop.style.top = (fromRail ? Math.max(76, Math.min(r.top, innerHeight - ctxPop.offsetHeight - 12)) : r.bottom + 6) + "px";
+      if (focus) (ctxPop.querySelector(".folder-btn.active") || ctxPop.querySelector("button"))?.focus({ preventScroll: true });
+    }
+    function closePicker({ refocus = false } = {}) {
+      if (ctxPop.hidden) return;
+      const anchor = popAnchor;
+      ctxPop.hidden = true;
+      popAnchor = null;
+      returnSection();
+      anchor?.setAttribute("aria-expanded", "false");
+      if (refocus) (state.activeTab === "search" ? searchInput : anchor)?.focus();
+    }
+    $("#m-ctx").addEventListener("click", (e) => openPicker(e.currentTarget));
+    document.addEventListener("pointerdown", (e) => { if (!ctxPop.hidden && !ctxPop.contains(e.target) && !popAnchor?.contains(e.target)) closePicker(); });
+    ctxPop.addEventListener("click", (e) => {
+      if (e.target.closest(".folder-edit, .renaming, .history-remove, #binder-new-btn")) return; // these act inside the list
+      if (e.target.closest(".folder-btn, .history-btn, .folder-add")) { closePicker(); updateMobileCtx(); }
+    });
+    ctxPop.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); closePicker({ refocus: true }); return; }
+      if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.target.matches("input")) return;
+      e.preventDefault();
+      const l = [...ctxPop.querySelectorAll("button.folder-btn, .history-btn, .folder-add")], i = l.indexOf(e.target);
+      l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length]?.focus();
+    });
+    window.addEventListener("resize", () => closePicker());
+    // Recent searches drop from the search field: click it, or press ↓ while it's empty.
+    const searchBarEl = searchInput.closest(".search-bar");
+    const openRecents = () => {
+      if (isPhone() || document.querySelector(".ac-list:not([hidden])") || !historyList.querySelector(".history-btn")) return;
+      openPicker(searchBarEl, { focus: false });
+    };
+    searchInput.addEventListener("click", openRecents);
+    searchInput.addEventListener("input", () => closePicker());
+    searchInput.addEventListener("keydown", (e) => {
+      if (isPhone()) return;
+      if (e.key === "ArrowDown" && (!ctxPop.hidden || !searchInput.value)) {
+        openRecents();
+        if (!ctxPop.hidden) { e.preventDefault(); ctxPop.querySelector(".history-btn")?.focus(); }
+      } else if (["Escape", "Enter", "Tab"].includes(e.key)) closePicker();
+    });
     $("#m-ctx-add").addEventListener("click", () => openNewDeck());
     // Picking a deck / binder / recent search (or an action) closes the sheet.
     sidePanel.addEventListener("click", (e) => {
@@ -247,9 +326,12 @@
     });
     // Keep the label current as tabs, decks and binders change.
     const _setActiveTab = setActiveTab;
-    setActiveTab = function (tab) { closeSheets(); _setActiveTab(tab); updateMobileCtx(); if (tab === "search") renderBuildTarget(); if (isPhone()) window.scrollTo(0, 0); };
+    setActiveTab = function (tab) { closeSheets(); closePicker(); if (tab !== state.activeTab) leaveFocus(); _setActiveTab(tab); updateMobileCtx(); updateFocusStack(); if (tab === "search") renderBuildTarget(); if (isPhone()) window.scrollTo(0, 0); };
     const _renderFolderRail = renderFolderRail;
     renderFolderRail = function () { _renderFolderRail(); updateMobileCtx(); };
+    // The card panel's previous / next follow whatever the deck view now shows.
+    const _renderSavedCards = renderSavedCards;
+    renderSavedCards = function (opts) { _renderSavedCards(opts); updateFocusStack(); };
     const _renderBinderRail = renderBinderRail;
     renderBinderRail = function () { _renderBinderRail(); updateMobileCtx(); };
 
@@ -259,6 +341,17 @@
     showDetail = function (card) {
       _showDetail(card);
       const ev = window.event;
+      if (!isPhone()) {
+        const byUser = Boolean(ev) && /^(click|keydown)$/.test(ev.type);
+        if (byUser) {
+          const tile = ev.target?.closest?.(".card-item");
+          focusUi.event = ev;
+          if (tile?.dataset.cardId === card.id) focusUi.tile = { el: tile, id: card.id, grid: tile.parentElement.id };
+          else if (focusUi.tile?.id !== card.id) focusUi.tile = null;
+        }
+        if (byUser || !focusUi.open) openFocus(); else updateFocusStack();
+        if (byUser) $("#focus-card-pane").scrollTop = detailPanelEl.scrollTop = 0;
+      }
       if (isPhone() && ev && (ev.type === "click" || ev.type === "keydown" || ev.type === "touchend")) openSheet(detailPanelEl);
     };
 
@@ -344,17 +437,16 @@
     // The tap that ends a swipe must not also open the card.
     document.addEventListener("click", (e) => { if (swipeFired && e.target.closest("#saved-grid")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
-    // Phone: no collapsed side panels, a shorter search placeholder; restore on desktop.
+    // Phone: a shorter search placeholder; restore on desktop.
     const desktopPlaceholder = searchInput.getAttribute("placeholder");
     function applyPhoneMode() {
       if (isPhone()) {
-        appShell.classList.remove("nav-collapsed", "detail-collapsed");
+        closePicker();
         searchInput.setAttribute("placeholder", "Search spells…");
         updateMobileCtx();
       } else {
         closeSheets();
         searchInput.setAttribute("placeholder", desktopPlaceholder);
-        if (!state.detailCard) appShell.classList.add("detail-collapsed");
       }
     }
     phoneMq.addEventListener?.("change", applyPhoneMode);

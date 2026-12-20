@@ -216,18 +216,18 @@
       padding: 20px 0 32px;
     }
 
+    /* Every tab gets the full width. Decks adds a slim rail of deck pictures; card details slide
+       over the right edge, or sit beside the cards when pinned (.focus-docked). */
     .app-shell {
       display: grid;
-      grid-template-columns: 340px minmax(0, 1fr) 340px;
-      gap: 18px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
       align-items: start;
-      transition: grid-template-columns 0.22s ease;
+      transition: padding-right 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
     }
-
-    .app-shell.nav-collapsed { grid-template-columns: 48px minmax(0, 1fr) 340px; }
-    /* No card selected: the card panel is gone and the middle column takes its space. */
-    .app-shell.detail-collapsed { grid-template-columns: 340px minmax(0, 1fr); }
-    .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
+    .app-shell.decks { grid-template-columns: 68px minmax(0, 1fr); }
+    .app-shell.focus-docked { padding-right: 378px; }
+    @media (prefers-reduced-motion: reduce) { .app-shell { transition: none; } }
 
     .side-menu,
     .detail-panel,
@@ -239,15 +239,28 @@
       -webkit-backdrop-filter: blur(10px);
     }
 
-    .side-menu {
-      position: sticky;
-      top: 84px;
-      border-radius: 16px;
-      padding: 14px;
-      max-height: calc(100dvh - 104px);
-      overflow: auto;
-      transition: padding 0.22s ease;
-    }
+    .side-menu { display: none; }
+    .app-shell.decks .side-menu { display: flex; min-width: 0; position: sticky; top: 84px; max-height: calc(100dvh - 104px); border-radius: 18px; padding: 8px 0; }
+    .panel-store { display: none; }
+    .deck-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 0; }
+    .dr-list { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 2px 0; }
+    .dr-list::-webkit-scrollbar { display: none; }
+    .dr-btn { flex: none; width: 52px; height: 52px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--c-text-777167); font: inherit; cursor: pointer; }
+    .dr-btn:hover { background: var(--c-bg-efeee7); color: var(--c-text-181715); }
+    .dr-btn svg { width: 19px; height: 19px; display: block; }
+    .dr-add, .dr-add:hover { color: var(--c-text-1f6feb); }
+    .dr-add .dr-tile { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--c-bg-e5efff); }
+    /* Commander art; a gray planeswalker symbol on gray when the deck has no commander. */
+    .dr-art { position: relative; display: block; width: 42px; height: 42px; border-radius: 12px; overflow: hidden; background: var(--c-bg-dcd8cf); }
+    .dr-art::before { content: ""; position: absolute; inset: 8px; background: var(--c-text-928e84); -webkit-mask: url("/commander-placeholder.svg") center / contain no-repeat; mask: url("/commander-placeholder.svg") center / contain no-repeat; }
+    .dr-art img { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; }
+    .dr-btn.active .dr-art { box-shadow: 0 0 0 2px var(--c-bg-fffefa), 0 0 0 4.5px #1F6FEB; }
+    .dr-name { display: none; }
+    /* Deck / binder / recent-search list, dropped from whatever opened it (a sheet on phone). */
+    .ctx-pop { position: fixed; z-index: 120; overflow: auto; padding: 8px; background: var(--c-bg-fffefa); border: 1px solid var(--c-line-r31-29-25-0-14); border-radius: 16px; box-shadow: 0 24px 60px -18px var(--c-line-r28-24-18-0-5); }
+    .ctx-pop[hidden] { display: none; }
+    .ctx-pop .rail-section { margin: 0; }
+    .ctx-pop .m-only { display: block; }
 
     .panel-toggle {
       width: 30px;
@@ -266,62 +279,14 @@
     .panel-toggle:hover { background: var(--c-bg-efeee7); color: var(--c-text-181715); border-color: var(--c-line-r31-29-25-0-2); }
     .panel-toggle:active { transform: translateY(1px) scale(0.98); }
     .panel-toggle svg { width: 16px; height: 16px; display: block; }
+    .panel-toggle[hidden] { display: none; }
 
-    .rail-header,
     .detail-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       margin-bottom: 10px;
-    }
-
-    .rail-icon-label {
-      width: 30px;
-      height: 30px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--c-text-777167);
-    }
-
-    .rail-icon-label svg { width: 18px; height: 18px; display: block; }
-
-    .app-shell.nav-collapsed .side-menu {
-      padding: 8px;
-      overflow: hidden;
-    }
-
-    .app-shell.nav-collapsed .side-menu .rail-section,
-    .app-shell.nav-collapsed .side-menu .rail-icon-label { display: none; }
-
-    /* Blur + fade of panel contents when a side panel closes/opens (driven by togglePanel). */
-    .side-menu .rail-section, .side-menu .rail-icon-label,
-    .detail-panel .detail-header-title, .detail-panel .detail-empty, .detail-panel .detail-content {
-      transition: opacity 0.17s ease, filter 0.17s ease;
-    }
-    .side-menu.panel-fading-out .rail-section, .side-menu.panel-fading-out .rail-icon-label,
-    .detail-panel.panel-fading-out .detail-header-title, .detail-panel.panel-fading-out .detail-empty, .detail-panel.panel-fading-out .detail-content {
-      opacity: 0; filter: blur(6px);
-    }
-    .side-menu.panel-fading-in .rail-section, .side-menu.panel-fading-in .rail-icon-label,
-    .detail-panel.panel-fading-in .detail-header-title, .detail-panel.panel-fading-in .detail-empty, .detail-panel.panel-fading-in .detail-content {
-      animation: panel-blur-in 0.36s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-    }
-    @keyframes panel-blur-in { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: blur(0); } }
-    /* While the column widens: contents invisible and skipped by layout, so nothing re-wraps per frame. */
-    .side-menu.panel-opening .rail-section, .side-menu.panel-opening .rail-icon-label,
-    .detail-panel.panel-opening .detail-header-title, .detail-panel.panel-opening .detail-empty, .detail-panel.panel-opening .detail-content {
-      opacity: 0; content-visibility: hidden; transition: none;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .side-menu .rail-section, .side-menu .rail-icon-label,
-      .detail-panel .detail-header-title, .detail-panel .detail-empty, .detail-panel .detail-content { transition: none; animation: none !important; }
-    }
-
-    .app-shell.nav-collapsed .side-menu .rail-header {
-      justify-content: center;
-      margin-bottom: 0;
     }
 
     .content-panel {
@@ -332,13 +297,6 @@
 
     .rail-section { margin-bottom: 18px; }
     .rail-section:last-child { margin-bottom: 0; }
-    .side-menu.search-mode .workspace-section,
-    .side-menu.search-mode .folders-section,
-    .side-menu.search-mode .cache-section,
-    .side-menu.saved-mode .workspace-section,
-    .side-menu.saved-mode .history-section,
-    .side-menu.saved-mode .cache-section { display: none; }
-
     .rail-label,
     .folder-rail .rail-label {
       font-size: 11px;
@@ -1169,43 +1127,25 @@
     .modal-actions .btn-cancel:hover { background: var(--c-bg-eceae2); }
 
     /* ── Right-side card focus ── */
-    .detail-panel {
-      position: sticky;
-      top: 84px;
-      border-radius: 20px;
-      padding: 14px;
-      max-height: calc(100dvh - 104px);
-      overflow: auto;
-      transition: padding 0.22s ease;
+    @media (min-width: 761px) {
+      .detail-panel { position: fixed; top: 64px; right: 0; bottom: 0; z-index: 90; width: min(380px, 100vw); overflow: auto; overscroll-behavior: contain; padding: 0 16px 20px; border-width: 0 0 0 1px; background: var(--c-bg-fffefa); box-shadow: -24px 0 50px -30px var(--c-line-r28-24-18-0-5); backdrop-filter: none; -webkit-backdrop-filter: none; transform: translateX(105%); visibility: hidden; transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0.24s; }
+      .detail-panel.open { transform: none; visibility: visible; }
+      .app-shell.focus-docked .detail-panel { box-shadow: none; }
     }
+    @media (min-width: 761px) and (prefers-reduced-motion: reduce) { .detail-panel { transition: none; } }
+    @media (max-width: 1099px) { #focus-pin { display: none; } }
 
-    .detail-header {
-      margin-bottom: 8px;
-    }
-
-    .detail-header-title {
-      font-size: 11px;
-      font-weight: 750;
-      letter-spacing: 0.075em;
-      text-transform: uppercase;
-      color: var(--c-text-9e9b92);
-    }
-
-    .app-shell.detail-collapsed .detail-panel { display: none; }
-
-    .app-shell.detail-collapsed .detail-header {
-      justify-content: center;
-      margin-bottom: 0;
-    }
-
-    .app-shell.detail-collapsed .detail-header-title,
-    .app-shell.detail-collapsed .detail-empty,
-    .app-shell.detail-collapsed .detail-content { display: none; }
+    .detail-header { position: sticky; top: 0; z-index: 3; gap: 2px; margin: 0 -8px 8px 0; padding: 10px 0 8px; background: var(--c-bg-fffefa); }
+    .detail-header-title { flex: 1; font-size: 14px; font-weight: 700; color: var(--c-text-181715); }
+    .detail-header .panel-toggle { flex: none; width: 32px; height: 32px; border-color: transparent; background: none; }
+    .detail-header .panel-toggle:hover:not(:disabled) { background: var(--c-bg-efeee7); }
+    .detail-header .panel-toggle:disabled { opacity: 0.35; cursor: default; }
+    .detail-header .panel-toggle[aria-pressed="true"] { background: var(--c-bg-e5efff); color: var(--c-text-1f6feb); }
 
     .detail-panel.empty .detail-content { display: none; }
     /* Card + maybeboard stacked: fixed-height panel, each part scrolls on its own. */
     .mb-pane, .focus-split { display: none; }
-    .detail-panel.stacked { display: flex; flex-direction: column; height: calc(100dvh - 104px); overflow: hidden; }
+    .detail-panel.stacked { display: flex; flex-direction: column; overflow: hidden; }
     .detail-panel.stacked .detail-header { flex: none; order: 0; }
     .detail-panel.stacked .focus-card-pane { order: 1; flex: var(--card-flex, 0.58) 1 0; min-height: 0; overflow: auto; border-radius: 12px; transition: background .15s, box-shadow .15s; scrollbar-width: thin; }
     .detail-panel.stacked .focus-split { order: 2; display: grid; place-items: center; flex: none; height: 14px; cursor: row-resize; touch-action: none; border-radius: 6px; }
@@ -1831,9 +1771,9 @@
        outside the content panel in the markup (the panel's backdrop blur would otherwise pin it to the panel), so it hides
        itself when another tab is open. */
     .build-target { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 350; width: min(640px, calc(100vw - 32px)); margin: 0; flex-wrap: nowrap; padding: 6px 6px 6px 16px; border-radius: 999px; box-shadow: 0 14px 36px -14px rgba(0,0,0,0.45); }
-    .side-menu:not(.search-mode) ~ .build-target { display: none; }
+    .app-shell:is(.decks, .collection) > .build-target { display: none; }
     .app-shell:has(> .build-target:not([hidden])) .search-content { padding-bottom: 76px; }
-    body:has(.side-menu.search-mode ~ .build-target:not([hidden])) :is(.app-toast, .sync-badge) { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+    body:has(.app-shell:not(.decks, .collection) > .build-target:not([hidden])) :is(.app-toast, .sync-badge) { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
     .bt-close { flex: none; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--c-text-57524a); cursor: pointer; }
     .bt-close:hover { background: var(--c-bg-r31-29-25-0-1); color: var(--c-text-181715); }
     .bt-close svg { width: 16px; height: 16px; }
@@ -1847,7 +1787,9 @@
     .card-skeleton { aspect-ratio: 488 / 680; border-radius: 12px; background: linear-gradient(100deg, var(--c-bg-ece8de) 30%, var(--c-bg-f5f2ea) 50%, var(--c-bg-ece8de) 70%); background-size: 300% 100%; animation: sk-shimmer 1.4s linear infinite; }
     @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
     @media (prefers-reduced-motion: reduce) { .card-skeleton { animation: none; } }
-    .dp-maybe { display: none; }
+    .dp-maybe { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1.5px dashed var(--c-line-c8c3b8); background: var(--c-bg-fffefa); color: var(--c-text-b45309); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .dp-maybe b { font-variant-numeric: tabular-nums; }
+    .dp-maybe:hover { border-color: currentColor; }
     .da2-trim-suggest { margin-top: 10px; }
     .da2-trim-suggest .da2-trim-list-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .da2-cut-all { margin-left: auto; border: 0; border-radius: 8px; padding: 6px 11px; background: #1F6FEB; color: #fff; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
@@ -2133,6 +2075,10 @@
     .da2-building b { color: var(--c-text-57524a); font-weight: 700; }
     .da2-wc { margin-top: auto; padding-top: 14px; }
     .da2-wc::before { content: ""; display: block; height: 1px; margin-bottom: 12px; background: var(--c-bg-r31-29-25-0-08); }
+    .da2-plan { margin-bottom: 8px; }
+    .da2-plan summary { cursor: pointer; }
+    .da2-plan > div { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--c-text-777167); overflow-wrap: anywhere; }
+    @media (max-width: 760px) { .da2-plan summary { padding: 8px 0; } }
     .da2-wc-line { font-size: 12.5px; font-weight: 650; color: var(--c-text-57524a); }
     .da2-wc-sub { margin-top: 10px; font-size: 11.5px; color: var(--c-text-78726a); display: flex; align-items: center; gap: 7px; }
 
@@ -2509,46 +2455,10 @@
       backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
     }
 
-    @media (max-width: 1100px) {
-      .app-shell {
-        grid-template-columns: 220px minmax(0, 1fr);
-      }
-
-      .app-shell.nav-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
-      .app-shell.detail-collapsed { grid-template-columns: 220px minmax(0, 1fr); }
-      .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
-
-      .detail-panel {
-        grid-column: 2;
-        position: static;
-        max-height: none;
-      }
-
-      .app-shell.detail-collapsed .detail-panel {
-        display: none;
-      }
-    }
-
     @media (max-width: 860px) {
       main { width: min(100% - 24px, 720px); }
       header { grid-template-columns: 1fr auto; height: auto; gap: 10px; padding: 12px 16px; }
       .nav-pills { grid-column: 1 / -1; grid-row: 2; }
-      .app-shell { grid-template-columns: 1fr; }
-      .app-shell.nav-collapsed,
-      .app-shell.detail-collapsed,
-      .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 1fr; }
-      .side-menu {
-        position: static;
-        max-height: none;
-      }
-      .app-shell.nav-collapsed .side-menu {
-        min-height: 46px;
-      }
-      .app-shell.detail-collapsed .detail-panel { display: none; }
-      .detail-panel { grid-column: auto; }
-      .folder-rail { flex-direction: row; flex-wrap: wrap; }
-      .folder-rail .rail-label, .folder-rail .rail-divider { display: none; }
-      .folder-btn, .folder-add { width: auto; }
     }
 
     /* ── Responsive ── */
@@ -2573,11 +2483,6 @@
     /* ── Collection tab ─────────────────────────────── */
     .collection-section { display: none; }
     .collection-section.visible { display: block; }
-    .side-menu:not(.collection-mode) .binders-section { display: none; }
-    .side-menu.collection-mode .workspace-section,
-    .side-menu.collection-mode .folders-section,
-    .side-menu.collection-mode .history-section,
-    .side-menu.collection-mode .cache-section { display: none; }
     .collection-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
     .collection-stats { flex: 1 1 auto; font-size: 13px; color: var(--c-text-504b42); }
     .collection-stats .collection-notice { display: block; color: var(--c-text-9a5b13); margin-top: 2px; }
@@ -2625,6 +2530,18 @@
     #gameplan-count.over { color: var(--c-text-b3261e); font-weight: 700; }
     /* ════ Phone layout (≤ 760px). Desktop is untouched: everything here is phone-only. ════ */
     .m-tabbar, .m-ctx-row, .m-scrim, .m-sheet, .m-only { display: none; }
+    /* The page title is the binder picker on the desktop Collection tab. */
+    @media (min-width: 761px) {
+      .app-shell.collection .m-ctx-row { display: flex; margin-bottom: 14px; }
+      .m-ctx { display: inline-flex; align-items: center; gap: 10px; max-width: min(560px, 100%); min-height: 46px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--c-line-r31-29-25-0-12); background: var(--c-bg-fffefa); font: inherit; font-size: 17px; font-weight: 750; letter-spacing: -0.01em; color: var(--c-text-181715); cursor: pointer; text-align: left; }
+      .m-ctx:hover { border-color: var(--c-line-r31-29-25-0-24); }
+      .m-ctx svg { display: block; width: 19px; height: 19px; color: var(--c-text-1f6feb); }
+      .m-ctx-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .m-ctx-count { font-size: 13px; font-weight: 600; color: var(--c-text-777167); font-variant-numeric: tabular-nums; }
+      .m-ctx-count:empty { display: none; }
+      .m-ctx-caret { color: var(--c-text-1f6feb); font-size: 13px; }
+      .m-ctx-add, #collection-binder { display: none; }
+    }
     @media (max-width: 760px) { .m-sheet .m-only { display: block; } }
     @media (max-width: 760px) {
       body { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
@@ -2672,7 +2589,18 @@
       .cmdk-scrim { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
       .card-tools .icon-btn { min-width: 36px; min-height: 36px; }
       .content-panel { padding: 12px; border-radius: 18px; }
-      #nav-collapse-btn, #detail-collapse-btn { display: none; }
+      /* The deck rail becomes a row of deck pictures above the cards. */
+      .app-shell, .app-shell.decks { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .app-shell.focus-docked { padding-right: 0; }
+      .app-shell.decks .side-menu { position: static; max-height: none; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+      .app-shell.decks .m-ctx-row { display: none; }
+      .deck-rail { flex-direction: row; align-items: flex-start; gap: 2px; }
+      .dr-list { flex-direction: row; align-items: flex-start; flex: 1; width: auto; min-width: 0; overflow: auto hidden; overscroll-behavior-x: contain; padding: 0; gap: 2px; }
+      .dr-btn, .dr-btn:hover { width: 64px; height: auto; padding: 5px 2px; align-content: start; gap: 5px; background: none; }
+      .dr-add .dr-tile, .dr-all .dr-tile, .dr-art { width: 48px; height: 48px; border-radius: 14px; }
+      .dr-all .dr-tile { display: grid; place-items: center; background: var(--c-bg-efeee7); }
+      .dr-name { display: block; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--c-text-57524a); }
+      .dr-btn.active .dr-name { color: var(--c-text-1f6feb); }
 
       /* Bottom tab bar: same glass as the header and deck bar. */
       .m-tabbar { display: grid; position: fixed; left: 0; right: 0; bottom: 0; z-index: 400; grid-template-columns: repeat(3, 1fr);
@@ -2699,7 +2627,6 @@
       .m-scrim.on { opacity: 1; pointer-events: auto; }
 
       /* Side panel and card focus become bottom sheets. */
-      .side-menu { display: none !important; }
       .m-sheet, .detail-panel {
         position: fixed !important; left: 0; right: 0; bottom: 0; top: auto !important; z-index: 460;
         max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
@@ -2773,8 +2700,6 @@
       .deck-progress .dp-id small { display: none; }
       .deck-progress .dp-bar { min-width: 50px; }
       .dp-steps { display: none; }
-      .dp-maybe { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1.5px dashed var(--c-line-c8c3b8); background: var(--c-bg-fffefa); color: var(--c-text-b45309); font: inherit; font-size: 12px; font-weight: 700; }
-      .dp-maybe b { font-variant-numeric: tabular-nums; }
       #saved-grid .card-item { touch-action: pan-y; }
       .card-item.swiping { transition: none !important; }
       .card-item.swipe-back { transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) !important; }
@@ -2804,7 +2729,7 @@
     /* Phones: the Adding to bar sits just above the bottom tab bar, and toasts above it. */
     @media (max-width: 760px) {
       .build-target { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
-      body:has(.side-menu.search-mode ~ .build-target:not([hidden])) :is(.app-toast, .sync-badge) { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
+      body:has(.app-shell:not(.decks, .collection) > .build-target:not([hidden])) :is(.app-toast, .sync-badge) { bottom: calc(132px + env(safe-area-inset-bottom, 0px)); }
     }
 
     /* ── Query chips and the repair note under the search bar (04-search.js) ── */

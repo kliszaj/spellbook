@@ -1054,7 +1054,7 @@ const REVIEW_ROLES = ["ramp", "draw", "removal", "wipes", "tutors", "interaction
 // verdict, short role notes, and concrete adds/cuts. Kept stable so it can be prompt-cached.
 const DECK_REVIEW_PROMPT = `You review Magic: The Gathering Commander (EDH) decks for a deck-building app. The app already counts each role (ramp, draw, removal, board wipes, tutors, interaction, graveyard hate, protection) from per-card data and grades them against targets tuned to the deck's archetype — so you don't count or grade. Your job is the judgment a count can't make: what this deck is trying to do, how well its cards serve that plan, and the few changes that would matter most.
 
-You'll get the commander (with its rules text), the deck's color identity, its estimated bracket (1 Exhibition … 5 cEDH), the owner's own game plan when they wrote one, heuristic win-condition signals, and the card list: name, type, mana value, and either a short summary of what the card does ("≈ …") or its rules text. Treat the owner's game plan as the intended strategy. Judge cards by what they do, not by keywords. When more than 100 cards are listed, it's a pool being trimmed to 100: describe the direction the pool points and name the clearest cuts.
+You'll get the commander (with its rules text), the deck's color identity, its estimated bracket (December 2026 rules: 1 Exhibition and 2 Battlecruiser allow no Game Changers; 3 Clash up to 3, none of them fast mana; 4 High-Power up to 6, at most 3 fast mana; 5 Unlimited has no limits and includes cEDH. Brackets 1–3 also exclude two-card combos and more than one extra-turn card; mass land denial is bracket 5 only), the owner's own game plan when they wrote one, heuristic win-condition signals, and the card list: name, type, mana value, and either a short summary of what the card does ("≈ …") or its rules text. Treat the owner's game plan as the intended strategy. Judge cards by what they do, not by keywords. When more than 100 cards are listed, it's a pool being trimmed to 100: describe the direction the pool points and name the clearest cuts.
 
 Be concise everywhere — the owner reads this on a phone. Fill the response schema:
 - identityTags: 2–8 labels from the allowed list that describe the deck's actual engine, plan, or payoff. Do not use Aristocrats merely because a deck sacrifices or recurs creatures; reserve it for recurring creature-death payoffs (drain, damage, death-value engines). Skip status labels (Budget, Primer, Help Wanted, Rule Zero, Unmaintained, Webcam Friendly) unless the input clearly shows them.
@@ -1173,7 +1173,7 @@ async function reviewDeck({ ai, list }) {
 }
 
 const oneLine = (v, max) => String(v || "").replace(/\s+/g, " ").trim().slice(0, max);
-const BRACKET_LABELS = { 1: "Exhibition", 2: "Core", 3: "Upgraded", 4: "Optimized", 5: "cEDH" };
+const BRACKET_LABELS = { 1: "Exhibition", 2: "Battlecruiser", 3: "Clash", 4: "High-Power", 5: "Unlimited" };
 
 app.post("/api/deck-review", async (req, res) => {
   let ai;
@@ -1198,7 +1198,7 @@ app.post("/api/deck-review", async (req, res) => {
     const commander = oneLine(b.commander, 120);
     const commanderText = oneLine(b.commanderText, 600);
     const colors = Array.isArray(b.colorIdentity) ? b.colorIdentity.map(String).filter((c) => /^[WUBRG]$/.test(c)) : [];
-    const bracket = Number.isInteger(b.bracket) && BRACKET_LABELS[b.bracket] ? `${b.bracket} (${BRACKET_LABELS[b.bracket]}), estimated from Game Changers` : "unknown";
+    const bracket = Number.isInteger(b.bracket) && BRACKET_LABELS[b.bracket] ? `${b.bracket} (${BRACKET_LABELS[b.bracket]}), the lowest its Game Changers, extra turns and land denial allow` : "unknown";
     const gamePlan = oneLine(b.gamePlan, 1500);
     const winConditions = Array.isArray(b.winConditions)
       ? b.winConditions.slice(0, 12).map((name) => oneLine(name, 120)).filter(Boolean)

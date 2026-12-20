@@ -249,6 +249,7 @@
         el.querySelector(".detail-btn").addEventListener("click", (e) => { e.stopPropagation(); showDetail(card); });
         el.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, select")) showDetail(card); });
         el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCardContextMenu(card, e.clientX, e.clientY, { deckActions: false }); });
+        el.dataset.cardId = card.id;
         resultsEl.appendChild(el);
       });
       scheduleTiltInit(resultsEl);
@@ -769,6 +770,60 @@
       return `<span class="mc">${syms.map((s) => { const v = s.slice(1, -1).toUpperCase(); const k = /^[WUBRG]$/.test(v) ? v : (/^\d+$|^X$/.test(v) ? "N" : "H"); return `<i class="mc-${k}">${esc(v.replace("/", ""))}</i>`; }).join("")}</span>`;
     }
     function maybeCards(deck) { return deck ? getFolderCards(deck.id).filter((c) => isMaybe(deck.id, c.id)) : []; }
+    // ── Card details: a slide-over on desktop (a bottom sheet on phone) ──
+    // Pinned, it sits beside the cards. var: start-up renders run before this line.
+    var focusUi = { open: false, pinned: (() => { try { return localStorage.getItem("focus_pinned") === "1"; } catch { return false; } })(), tile: null, event: null };
+    const focusWide = window.matchMedia("(min-width: 1100px)");
+    function openFocus() {
+      focusUi.open = true;
+      updateFocusStack();
+    }
+    function closeFocus() {
+      const panel = $("#detail-panel");
+      const hadFocus = panel.contains(document.activeElement);
+      focusUi.open = false;
+      state.detailCard = null;
+      panel.classList.add("empty");
+      updateFocusStack();
+      if (hadFocus) focusTile()?.querySelector(".detail-btn")?.focus({ preventScroll: true });
+    }
+    // Moving to another deck or tab closes an unpinned panel: its card belongs to the old view.
+    function leaveFocus() { if (focusUi?.open && !(focusUi.pinned && focusWide.matches)) closeFocus(); }
+    // The grid tile of the card on show (grids re-render, so fall back to its id).
+    function focusTile() {
+      const t = focusUi.tile;
+      if (!t || t.el.isConnected) return t?.el || null;
+      const el = [...(document.getElementById(t.grid)?.querySelectorAll(".card-item") || [])].find((x) => x.dataset.cardId === t.id);
+      if (el) t.el = el;
+      return el || null;
+    }
+    function focusNeighbour(dir) {
+      let n = focusTile();
+      do { n = dir > 0 ? n?.nextElementSibling : n?.previousElementSibling; } while (n && !n.matches(".card-item"));
+      return n || null;
+    }
+    function stepFocus(dir) {
+      const n = focusNeighbour(dir);
+      if (!n) return;
+      n.querySelector(".detail-btn")?.click();
+      n.scrollIntoView({ block: "nearest" });
+    }
+    function updateFocusStack() {
+      const panel = $("#detail-panel");
+      if (!panel || !focusUi) return;
+      const desktop = !isPhoneNow();
+      const docked = desktop && focusUi.open && focusUi.pinned && focusWide.matches;
+      panel.classList.toggle("open", focusUi.open);
+      panel.inert = desktop && !focusUi.open;
+      appShell.classList.toggle("focus-docked", docked);
+      $("#focus-pin").setAttribute("aria-pressed", String(focusUi.pinned));
+      const cardOn = Boolean(state.detailCard);
+      $("#focus-prev").hidden = $("#focus-next").hidden = !cardOn;
+      $("#focus-prev").disabled = !focusNeighbour(-1);
+      $("#focus-next").disabled = !focusNeighbour(1);
+      // A rule rather than a class, so the outline survives the grid re-rendering.
+      $("#focus-mark").textContent = desktop && focusUi.open && cardOn ? `.card-item[data-card-id="${CSS.escape(state.detailCard.id)}"] { outline: 3px solid #1F6FEB; outline-offset: 2px; }` : "";
+    }
     function maybeMove(card, toMaybe, { toast = true } = {}) {
       const deck = activeDeck();
       if (!deck) return;
@@ -1029,6 +1084,7 @@
     var cutKept = new Set();
     var cutLog = []; // { kind: "cut" | "keep", card, cat, folderId }
     var cutDeckId = null;
+    const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     function renderCutter(deck) {
       // A new deck starts a fresh session (a category picked via "Cut N ▸" is kept; it's validated below).
       if (cutDeckId !== deck.id) { cutDeckId = deck.id; cutKept = new Set(); cutLog = []; }

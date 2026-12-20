@@ -212,7 +212,7 @@
     const WUBRG = ["W", "U", "B", "R", "G"];
     const COLOR_FULL = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" };
     const STATUS_COLOR = { ok: "#16A34A", low: "#D97706", high: "#DC2626" };
-    const BRACKET_NAMES = { 1: "Exhibition", 2: "Core", 3: "Upgraded", 4: "Optimized", 5: "cEDH" };
+    const BRACKET_NAMES = { 1: "Exhibition", 2: "Battlecruiser", 3: "Clash", 4: "High-Power", 5: "Unlimited" };
     const GRADE_SCALE = [[0.92, "A"], [0.85, "A−"], [0.78, "B+"], [0.70, "B"], [0.62, "B−"], [0.54, "C+"], [0.45, "C"], [0.32, "C−"], [0, "D"]];
     // WUBRG-ordered color-combo names (guilds / shards / wedges / nephilim / 5c).
     const COLOR_COMBO_NAMES = {
@@ -354,7 +354,7 @@
       const isLand = tl.includes("land");
       const isInstant = tl.includes("instant") || /\bflash\b|cast .* as though .* flash|activate only as an instant/.test(ot);
       const isActivatedAnswer = !tl.includes("sorcery") && /\}[^\n]*:\s*(destroy|exile|return|counter)/.test(ot);
-      const removal = /destroy target|exile target|return target .*to (its|their) owner|put target .* on (the top|bottom) of|deals? \d+ damage to (target|any target)|fights? target|target creature gets -|counter target activated|counter target triggered|counter target spell/.test(ot);
+      const removal = /destroy target|exile target|return target .*to (its|their) owner|put target .* on (the top|bottom) of|deals? \d+ damage to (target|any target)|fights? target|target creature gets -/.test(ot); // counterspells are interaction, as in rolesFromProfile
       const massRemoval = /(?:destroy|exile|return) all (creatures|nonland permanents|artifacts|enchantments)|(?:destroy|exile) each (creature|nonland permanent)|deals? \d+ damage to each (other )?creature|deals? damage equal to .* to each (other )?creature|all creatures get -|each player sacrifices (all|two|three|\d+)|sacrifice all/.test(ot);
       const friendlyMassEffect = /(exile|return|phase out) (each|all|any number of) creatures? you control/.test(ot);
       const setupDependent = /\bsacrifice\b|\btoken\b|combat damage|\battacks?\b|\bdies\b|whenever (another |a )?creature|if .* died|each player draws|exile.*graveyard/.test(ot);
@@ -412,14 +412,14 @@
     // Only cards that actively END the game in your favor. "can't lose the game"
     // (Platinum Angel, Cloudsteel Kirin) is protection/stall, and "you lose the game"
     // is a drawback (Demonic Pact) — neither is a win condition. Union of the text match
-    // (narrow — only literal "win/lose the game" phrasing) and any profiled card tagged
+    // (isWinconText: win/lose the game, scaling drains, big team pumps) and any profiled card tagged
     // wincon (broader — the AI judges by function, e.g. infinite-damage or mill-out combos).
     function detectWinCons(cards, profiles = null) {
       const names = [];
       cards.forEach((c) => {
         if (isBasicLand(c)) return;
         const profile = profiles ? profiles[cardOracleId(c)] : null;
-        const textMatch = /you win the game|wins the game|each opponent loses the game|target player loses the game/.test(getOracleText(c).toLowerCase());
+        const textMatch = isWinconText(getOracleText(c));
         if (textMatch || isWincon(profile)) names.push(c.name);
       });
       return [...new Set(names)];
@@ -444,7 +444,7 @@
       }
       return { score: 1, status: "ok", pass: true, severity: "ok" };
     }
-    function computeGrade(counts, sources, s, profile = DECK_STYLE_PROFILES.default) {
+    function computeGrade(counts, sources, s, profile = DECK_STYLE_PROFILES.default, extra = {}) {
       const items = [];
       const add = ({ group, key, label, value, lo, hi, weight, valueLabel, note }) => {
         const result = scoreCheck(value, lo, hi);
@@ -471,8 +471,9 @@
       Object.keys(targets).forEach((k) => {
         const [lo, hi] = targets[k];
         const group = ["ramp", "draw", "removal", "interaction"].includes(k) ? "Core roles" : "Support roles";
-        add({ group, key: k, label: AI_LABEL[k], value: counts[k] || 0, lo, hi, weight: weights[k] || 0.6 });
+        add({ group, key: k, label: AI_LABEL[k], value: counts[k] || 0, lo, hi, weight: roleGradeWeight(k, weights) });
       });
+      planChecks({ ...extra, curve: s.curve, mvMax: profile.mvTarget[1] }).forEach(add);
       const totalWeight = items.reduce((sum, item) => sum + item.weight, 0) || 1;
       const rawPct = items.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight;
       const critical = items.filter((item) => item.severity === "critical" && item.weight >= 0.7).length;
@@ -592,6 +593,145 @@
       return { attention, onTarget };
     }
 
+    // ── Game plan, win conditions and curve shape ───────────────────────
+    // What the deck is built around, read from the commander's rules text and the identity
+    // tags, then matched against each card. `en` cards make the plan happen, `pay` cards
+    // reward it; a card can be both. Mechanics come from the AI card profiles when present.
+    // See docs/commander-deck-heuristics.md for where the targets come from.
+    const PLAN_THEMES = [
+      { key: "graveyard", label: "Graveyard", tags: ["Graveyard", "Reanimator", "Dredge"], cmd: /(from|in|into) your graveyard|\bmills?\b/,
+        en: /\bmills?\b|surveil|discard (a|two|three|your)\b|into your graveyard|entomb/, pay: /(from|in) your graveyard|\b(dredge|flashback|escape|unearth|disturb|delve|encore|embalm)\b/, enMech: ["self-mill"], payMech: ["reanimation", "recursion"] },
+      { key: "sacrifice", label: "Sacrifice", tags: ["Aristocrats", "Sacrifice"], cmd: /sacrifice (a|an|another|x|two|three|one or more)\b|whenever [^.]*\bdies\b/,
+        en: /sacrifice (a|an|another|x|two|three|any number of) [^.]*(creature|permanent|token)|create [^.]*creature tokens?/, pay: /whenever [^.]*\bdies\b|whenever you sacrifice|creatures? (that )?died/, enMech: ["sacrifice-outlet"], payMech: ["death-trigger"] },
+      { key: "tokens", label: "Tokens", tags: ["Tokens", "Saprolings", "Typal: Saproling"], cmd: /create [^.]*creature tokens?|tokens you control/,
+        en: /create [^.]*creature tokens?|populate/, pay: /(creatures|tokens) you control (get|gain|have)|for each (creature|token) you control|number of creatures you control|twice that many [^.]*tokens|whenever [^.]*(creatures?|tokens?) [^.]*enters?/, enMech: [], payMech: ["anthem"] },
+      { key: "artifacts", label: "Artifacts", tags: ["Artifacts", "Affinity", "Treasure", "Vehicles", "Eggs"], cmd: /\bartifacts?\b|treasure/,
+        enType: /artifact/, en: /create [^.]*(treasure|clue|food|blood|artifact)[^.]*tokens?/, pay: /artifacts? (spells? )?you (control|cast)|whenever [^.]*(artifact|treasure)|affinity for artifacts|sacrifice an artifact|for each (artifact|treasure)|twice that many/, enMech: [], payMech: ["artifact-matters"] },
+      { key: "enchantments", label: "Enchantments", tags: ["Enchantments"], cmd: /\benchantments?\b/,
+        enType: /enchantment/, en: null, pay: /enchantments? (spells? )?you (control|cast)|whenever [^.]*enchantment|constellation|for each enchantment|enchantment spells?/, enMech: [], payMech: ["enchantment-matters"] },
+      { key: "spells", label: "Spellslinger", tags: ["Spellslinger", "Storm", "Burn", "Delver"], cmd: /instant (or|and|and\/or) sorcery|instants? and sorcer|noncreature spell/,
+        enType: /instant|sorcery/, en: null, pay: /instant (or|and|and\/or) sorcery|instants? and sorcer|noncreature spell|whenever you cast (a|an|your)\b|\b(magecraft|prowess|storm)\b/, enMech: [], payMech: ["spellslinger"] },
+      { key: "multispell", label: "Casting two spells a turn", tags: [], cmd: /second spell|two or more spells/,
+        enCheap: 2, en: /spells? you cast [^.]*costs? [^.]*less/, pay: /second spell|two or more spells|whenever you cast (a|an|your|another)\b/, enMech: ["cost-reduction"], payMech: [] },
+      { key: "lands", label: "Lands", tags: ["Landfall", "Lands Matter"], cmd: /landfall|whenever a land|additional land|land cards?|lands? you control/,
+        en: /additional lands?|land cards?[^.]*onto the battlefield|search your library for [^.]*\b(land|forest|plains|island|swamp|mountain)\b|play lands? (cards )?from/, pay: /landfall|whenever (a|one or more) lands?|lands you control|for each land/, enMech: [], payMech: ["landfall"] },
+      { key: "lifegain", label: "Life gain", tags: ["Life Gain"], cmd: /whenever you gain life|you gained|you gain [^.]*life/,
+        en: /gains? [^.]*\blife\b|lifelink/, pay: /whenever you gain life|you('d| would)? gain(ed)? [^.]*life[^.]*(instead|this turn)|life total/, enMech: ["lifegain"], payMech: [] },
+      { key: "counters", label: "+1/+1 counters", tags: ["+1/+1 Counters", "Modified", "Modular"], cmd: /\+1\/\+1 counters?|proliferate/,
+        en: /\+1\/\+1 counters?|proliferate/, pay: /(with|has|have|had) [^.]*counters? on|(that many|twice that many|additional)[^.]*counters?|whenever [^.]*counters? [^.]*put|for each [^.]*counter|double the number/, enMech: ["plus-one-counters"], payMech: [] },
+      { key: "etb", label: "Enters effects", tags: ["Blink / Flicker", "ETB", "Clones"], cmd: /exile [^.]*(you control|another)[^]*return|whenever [^.]*(creature|permanent)s?[^.]* enters?/,
+        en: /exile [^.]*(you control|another)[^]*return (it|that card|them|those cards)/, pay: /\bwhen (?!a |another )[^.]* enters\b|enters?[^.]*triggers? an additional time|whenever [^.]*(creature|permanent)s? [^.]*enters?/, enMech: ["flicker", "copy"], payMech: ["etb-value", "trigger-doubling"] },
+      { key: "gear", label: "Voltron", tags: ["Voltron", "Equipment", "Auras"], cmd: /\bequip(ped|ment)?\b|\bauras?\b/,
+        enType: /equipment|aura\b/, en: /target creature gets? \+|double strike|can't be blocked/, pay: /equipment|\bauras?\b|equipped|enchanted creature|additional combat|combat damage to/, enMech: ["evasion", "combat-trick"], payMech: [] },
+      { key: "combat", label: "Combat", tags: ["Combat Damage", "Aggro", "Extra Combats", "Infect", "Goad", "Power Matters"], cmd: /combat damage to|whenever [^.]*attacks?\b|additional combat/,
+        en: /(creatures? you control|target creature|equipped creature|it|they) [^.]*(can't be blocked|flying|menace|trample|haste|double strike)|\bgoad/, pay: /combat damage to|whenever [^.]*attacks?\b|additional combat|\bpower\b[^.]*(or greater|equal)/, enMech: ["evasion"], payMech: [] },
+      { key: "wheels", label: "Discard and wheels", tags: ["Wheels", "Discard"], cmd: /(player|opponent)s? [^.]*discards?|whenever [^.]*discards?/,
+        en: /(player|opponent)s? [^.]*discards?|draws? seven/, pay: /whenever [^.]*(discards?|draws? (a|their|your))|cards? in (their|that player's) hand|discarded/, enMech: [], payMech: [] },
+    ];
+    const KINDRED_TAGS = ["Kindred"];
+    const PLAN_TARGET = { cards: 24, payoffs: 6 }; // 24 from the template; payoffs at 1 per 3 enablers
+    const CHEAP_PLAYS_MIN = 16;    // MV 2 or less: about a quarter of a typical deck's spells
+    const EXPENSIVE_CARDS_MAX = 9; // MV 6+: typical is ~6; scaled by the archetype's average-MV ceiling
+    const PLAN_MIN_SUPPORT = 12;   // fewer matches than this and we can't tell what the plan is
+
+    // Rules text without reminder text, so "(…except by artifact creatures)" isn't an artifact theme.
+    function planText(card) { return getOracleText(card || {}).toLowerCase().replace(/\([^)]*\)/g, ""); }
+
+    function subtypesOf(card) {
+      const tl = card.type_line || "";
+      return tl.split(" // ").flatMap((f) => (/creature|kindred|tribal/i.test(f) ? (f.split("—")[1] || "").trim().split(/\s+/) : [])).filter(Boolean);
+    }
+    // The creature type the deck is built on: the commander (or a typal tag) has to point at
+    // it, and at least 10 other cards have to have it.
+    function kindredType(cards, qtyOf, commander, tags) {
+      const n = new Map();
+      cards.forEach((c) => { if (c !== commander) new Set(subtypesOf(c)).forEach((t) => n.set(t, (n.get(t) || 0) + qtyOf(c))); });
+      const text = planText(commander);
+      const tagged = (tags || []).filter((t) => /^Typal: /.test(t)).map((t) => t.slice(7).toLowerCase());
+      const anyKindred = (tags || []).some((t) => KINDRED_TAGS.includes(t));
+      return [...n].filter(([t, k]) => k >= 10 && (anyKindred || tagged.includes(t.toLowerCase()) || subtypeRe(t).test(text)))
+        .sort((a, b) => b[1] - a[1]).map(([t]) => t)[0] || null;
+    }
+    function subtypeRe(type) {
+      const t = type.toLowerCase().replace(/[^a-z'-]/g, "");
+      const stem = t.endsWith("f") ? `${t.slice(0, -1)}(f|ves)` : t.endsWith("y") ? `${t.slice(0, -1)}(y|ies)` : `${t}(s|es)?`;
+      return new RegExp(`\\b${stem}\\b`);
+    }
+    // { themes: [label], cards, enablers: [name], payoffs: [name] } for the deck's plan, or
+    // null when neither the commander nor the tags point at one that enough cards support. At most the
+    // two best-supported themes count: a deck that does a bit of everything has no plan.
+    // Lands and the commander are left out, so it also shows what is left without the commander.
+    function deckPlan({ cards, commander = null, tags = [], qtyOf = () => 1, profileOf = () => null }) {
+      const cmdText = planText(commander);
+      const pool = cards.filter((c) => c !== commander && c.id !== commander?.id && !/\bland\b/i.test((c.type_line || "").split(" // ")[0]))
+        .map((c) => ({ name: c.name, q: qtyOf(c), cmc: Number(c.cmc || 0), tl: (c.type_line || "").toLowerCase(), ot: planText(c), mech: profileOf(c)?.mechanics || [] }));
+      const themes = PLAN_THEMES.filter((t) => t.tags.some((x) => tags.includes(x)) || (cmdText && t.cmd.test(cmdText))).map((t) => {
+        const has = (c, list) => list.some((m) => c.mech.includes(m));
+        const en = new Set(), pay = new Set();
+        pool.forEach((c) => {
+          if ((t.en && t.en.test(c.ot)) || (t.enType && t.enType.test(c.tl)) || (t.enCheap != null && c.cmc <= t.enCheap) || has(c, t.enMech)) en.add(c);
+          if (t.pay.test(c.ot) || has(c, t.payMech)) pay.add(c);
+        });
+        return { label: t.label, en, pay };
+      });
+      const kin = kindredType(cards, qtyOf, commander, tags);
+      if (kin) {
+        const re = subtypeRe(kin);
+        const isKin = (c) => re.test(c.tl);
+        themes.push({
+          label: `${kin} typal`, en: new Set(pool.filter(isKin)),
+          pay: new Set(pool.filter((c) => re.test(c.ot.replaceAll(c.name.toLowerCase(), "")) || /chosen type|choose a creature type|creature type of your choice/.test(c.ot))),
+        });
+      }
+      const qty = (set) => [...set].reduce((n, c) => n + c.q, 0);
+      const size = (t) => qty(new Set([...t.en, ...t.pay]));
+      const top = themes.sort((a, b) => size(b) - size(a)).filter((t, i) => size(t) >= (i ? 8 : PLAN_MIN_SUPPORT)).slice(0, 2);
+      if (!top.length || size(top[0]) < PLAN_MIN_SUPPORT) return null;
+      const en = new Set(top.flatMap((t) => [...t.en])), pay = new Set(top.flatMap((t) => [...t.pay]));
+      return {
+        themes: top.map((t) => t.label), cards: qty(new Set([...en, ...pay])), payoffCount: qty(pay),
+        enablers: [...en].filter((c) => !pay.has(c)).map((c) => c.name), payoffs: [...pay].map((c) => c.name),
+      };
+    }
+
+    // Cards that end the game in your favour by their rules text: "you win the game", drains
+    // and burn that scale, and team pumps of +3/+3 or more (or +X/+X).
+    function isWinconText(oracle) {
+      const t = String(oracle || "").toLowerCase();
+      return /you win the game|wins the game|each opponent loses the game|target player loses the game/.test(t)
+        || /each opponent loses (x life|life equal|half)|each opponent loses \d+ life for each/.test(t)
+        || /repeat the following process x times/.test(t)
+        || /deals? (x damage|damage equal to [^.]*) to each opponent/.test(t)
+        || /creatures you control (get|gain)[^.]*\+(x\/\+x|[3-9]\/\+[3-9])/.test(t);
+    }
+
+    // Instant-speed answers already earn credit as removal, so as their own check they only
+    // weigh half: it asks how fast your answers are, not how many you have.
+    const SAME_CARD_WEIGHT = { interaction: 0.5 };
+    function roleGradeWeight(role, weights) { return (weights[role] || 0.6) * (SAME_CARD_WEIGHT[role] || 1); }
+
+    // The plan, finisher and curve-shape checks, as arguments for computeGrade's add().
+    // Kept under the weight where a miss counts as critical: they read rules text, so they can
+    // miss a card. No recognised plan means no plan check rather than a failing one, and the caller
+    // passes wincons only when AI card profiles back them up.
+    function planChecks({ plan = null, wincons = null, curve = null, tags = [], mvMax = 3.5 }) {
+      const out = [];
+      if (plan) {
+        const name = plan.themes.join(" + ");
+        out.push({ group: "Plan", key: "plan", label: "Plan cards", value: plan.cards, lo: PLAN_TARGET.cards, hi: null, weight: 0.65, note: `Cards that serve ${name}, without the commander` });
+        out.push({ group: "Plan", key: "payoffs", label: "Plan payoffs", value: plan.payoffCount, lo: PLAN_TARGET.payoffs, hi: null, weight: 0.4, note: `Cards that reward ${name} even when the commander is gone` });
+      }
+      if (wincons) {
+        const few = ["Voltron", "Infect", "Combo", "cEDH"].some((t) => tags.includes(t)); // the plan itself is the kill
+        out.push({ group: "Plan", key: "wincons", label: "Win conditions", value: wincons.length, lo: few ? 1 : 3, hi: null, weight: 0.5, note: "Cards that turn a good board into a win" });
+      }
+      if (curve) {
+        out.push({ group: "Core", key: "cheap", label: "Cheap plays (0–2 mana)", value: curve[0] + curve[1] + curve[2], lo: CHEAP_PLAYS_MIN, hi: null, weight: 0.4, note: "Something to do on the first turns" });
+        out.push({ group: "Core", key: "expensive", label: "Expensive cards (6+ mana)", value: curve[6] + curve[7], lo: 0, hi: Math.round((EXPENSIVE_CARDS_MAX * mvMax) / 3.5), weight: 0.4, note: "Too many leave you with a hand you can't cast" });
+      }
+      return out;
+    }
+
     // ── Opening-hand odds (hypergeometric) ──────────────────────────────
     // Exact hypergeometric via log-factorials, so C(99, k)-scale terms never overflow.
     function logFactorial(n) {
@@ -614,18 +754,19 @@
       return Math.min(1, Math.max(0, p));
     }
     // Opening-hand odds for a library of size N with K_L lands and K_R ramp pieces (both
-    // quantity-weighted, commander excluded), on the play. commanderMv, when given, is the
+    // quantity-weighted, commander excluded). In multiplayer nobody skips the first draw, so
+    // you have seen 7 + t cards on turn t. commanderMv, when given, is the
     // commander's mana value — commanderOnCurve is an approximation that pools lands + ramp
     // into one "mana source" count, since a ramp piece isn't literally a land.
     function openingHandOdds({ N, lands, ramp, commanderMv }) {
       const out = {
         landsIn7: hypergeomAtLeast(N, lands, 7, 3),
         keepableLands: Math.max(0, hypergeomAtLeast(N, lands, 7, 2) - hypergeomAtLeast(N, lands, 7, 6)),
-        rampByT2: hypergeomAtLeast(N, ramp, 8, 1), // opening 7 + the turn-2 draw on the play
+        rampByT2: hypergeomAtLeast(N, ramp, 9, 1), // opening 7 + the draws on turns 1 and 2
       };
       const mv = Math.round(commanderMv); // a fractional mv (average of split costs etc.) doesn't map to a turn
       if (mv >= 1) {
-        const seenBy = 7 + (mv - 1);
+        const seenBy = 7 + mv;
         out.commanderOnCurve = hypergeomAtLeast(N, lands + ramp, seenBy, mv);
       }
       return out;
@@ -696,7 +837,7 @@
       return N > 99 ? Math.round((count * 99) / N) : count;
     }
     // ── Turns 1–5 simulator (Monte Carlo) ─────────────────────────────
-    // Plays the first `turns` turns of `trials` random games on the play: one land per turn
+    // Plays the first `turns` turns of `trials` random multiplayer games (you draw on turn 1 too): one land per turn
     // when the hand has one, then casts ramp greedily (cheapest first); every ramp piece
     // (rock, dork, land-fetch spell) adds one mana from the next turn.
     // `library` items: { land: bool, ramp: bool, cmc: number }.
@@ -728,7 +869,7 @@
         let entering = null; // a tapped land played this turn — usable from the next
         const perTurn = []; // { mana, sources } after each turn's land drop
         for (let turn = 1; turn <= turns; turn++) {
-          if (turn > 1 && next < deck.length) hand.push(deck[next++]);
+          if (next < deck.length) hand.push(deck[next++]);
           ramp += pendingRamp; pendingRamp = 0;
           if (entering) { ready.push(entering); entering = null; }
           // Prefer an untapped land when there's a choice.
@@ -843,19 +984,60 @@
       BG: ["Golgari Signet", "Talisman of Resilience"], RG: ["Gruul Signet", "Talisman of Impulse"],
     };
     // Land cycles in priority order (Scryfall `is:` names). Triomes only matter at 3+ colors.
+    // ── Commander brackets (Wizards, December 14, 2026 update) ─────────
+    // The official "Permanent Fast Mana" category of the Game Changers list. Scryfall has the
+    // list but not its categories, so these names are kept here; check them when Wizards
+    // updates the list (2027: March 8, June 21, October 4, December 13).
+    const FAST_MANA_GCS = new Set(["ancient tomb", "chrome mox", "gaea's cradle", "gemstone caverns", "grim monolith", "lion's eye diamond", "mana vault", "mishra's workshop", "mox amber", "mox diamond", "mox opal", "serra's sanctum"]);
+    const isFastManaGc = (name) => FAST_MANA_GCS.has(String(name || "").split(" // ")[0].trim().toLowerCase());
+    // Most Game Changers (and fast-mana ones among them), and extra-turn cards, per bracket.
+    const BRACKET_LIMITS = {
+      1: { gc: 0, fast: 0, turns: 1 },
+      2: { gc: 0, fast: 0, turns: 1 },
+      3: { gc: 3, fast: 0, turns: 1 },
+      4: { gc: 6, fast: 3, turns: Infinity },
+      5: { gc: Infinity, fast: Infinity, turns: Infinity },
+    };
+    // Cards that give you extra turns; "that player takes an extra turn" (Emrakul, the
+    // Promised End) hands one to an opponent.
+    const isExtraTurnText = (text) => /(?<!that player )\btakes? (?:an|two|three|x|that many) extra turns?\b/i.test(String(text || ""));
+    // The lowest bracket (2–5) whose limits the deck fits. Bracket 1 is about theme, and
+    // two-card combos aren't checked, so the real bracket can be higher.
+    function estimateBracket({ gcNames = [], extraTurns = 0, massLandDenial = false }) {
+      const gc = gcNames.length;
+      const fast = gcNames.filter(isFastManaGc).length;
+      const fits = (b) => gc <= BRACKET_LIMITS[b].gc && fast <= BRACKET_LIMITS[b].fast && extraTurns <= BRACKET_LIMITS[b].turns;
+      const bracket = massLandDenial ? 5 : [2, 3, 4].find(fits) || 5;
+      return { bracket, gc, fast };
+    }
+    // How many more Game Changers / fast mana / extra-turn cards fit without raising the bracket.
+    function bracketRoom(bracket, { gcNames = [], extraTurns = 0 } = {}) {
+      const lim = BRACKET_LIMITS[bracket] || BRACKET_LIMITS[2];
+      return {
+        gc: Math.max(0, lim.gc - gcNames.length),
+        fast: Math.max(0, lim.fast - gcNames.filter(isFastManaGc).length),
+        turns: Math.max(0, lim.turns - extraTurns),
+      };
+    }
     const STAPLE_LAND_CYCLES = ["tricycleland", "shockland", "pathway", "checkland", "bondland", "painland", "fastland", "slowland"];
     // Picks the staples a deck is missing, in priority order. `landsByCycle` maps a cycle to
     // the names Scryfall returned for this color identity; `edhrec` is the commander's card
     // list; `pipWeight` orders color pairs by how much the deck uses them. Game Changers are
-    // skipped once `gcAllowance` runs out (0 for bracket 1–2 decks).
-    function pickStaples({ colors = [], inDeck = new Set(), edhrec = [], landsByCycle = {}, gameChangers = new Set(), gcAllowance = 0, pipWeight = {}, maxRocks = 4, maxLands = 10, maxEdhrec = 6 }) {
+    // skipped once `gcAllowance` runs out (0 for bracket 1–2 decks); fast-mana ones also
+    // need `fastAllowance`.
+    function pickStaples({ colors = [], inDeck = new Set(), edhrec = [], landsByCycle = {}, gameChangers = new Set(), gcAllowance = 0, fastAllowance = 0, pipWeight = {}, maxRocks = 4, maxLands = 10, maxEdhrec = 6 }) {
       const picked = [];
       const seen = new Set(inDeck);
-      let gcLeft = gcAllowance;
+      let gcLeft = gcAllowance, fastLeft = fastAllowance;
       const take = (name) => {
         const key = name.toLowerCase();
         if (seen.has(key)) return false;
-        if (gameChangers.has(key)) { if (gcLeft <= 0) return false; gcLeft--; }
+        if (gameChangers.has(key)) {
+          const fast = isFastManaGc(name);
+          if (gcLeft <= 0 || (fast && fastLeft <= 0)) return false;
+          gcLeft--;
+          if (fast) fastLeft--;
+        }
         seen.add(key);
         picked.push(name);
         return true;
@@ -891,16 +1073,17 @@
     // first. A card is taken once across all steps. Owned cards cost nothing (and, with
     // ownedFirst, rank first); a card over the per-card cap or the remaining total budget
     // is skipped and the next one (a "spare") takes its place. Game Changers are allowed
-    // only while `gcAllowance` lasts. A card with no known price (eur null) is only taken
+    // only while `gcAllowance` lasts (fast-mana ones also need `fastAllowance`), and
+    // extra-turn cards (`turn`) while `turnAllowance` lasts. A card with no known price (eur null) is only taken
     // when owned. The budget is paced: each step may spend its share of what's left, in
     // proportion to how many cards it still needs, so early steps can't starve the lands.
     // Returns per-step picks plus totals.
     // backfill: optional { label, pool } — after the steps, the slots non-land steps left
     // empty are filled from this pool with whatever budget remains (so a short step adds
     // other good spells instead of leaving the gap to basic lands).
-    function planAutofill({ steps, budget = Infinity, cap = Infinity, onlyOwned = false, ownedFirst = true, gcAllowance = 0, taken = new Set(), backfill = null }) {
+    function planAutofill({ steps, budget = Infinity, cap = Infinity, onlyOwned = false, ownedFirst = true, gcAllowance = 0, fastAllowance = 0, turnAllowance = Infinity, taken = new Set(), backfill = null }) {
       const used = new Set([...taken].map((n) => n.toLowerCase()));
-      let spent = 0, gcLeft = gcAllowance;
+      let spent = 0, gcLeft = gcAllowance, fastLeft = fastAllowance, turnsLeft = turnAllowance;
       let needLeft = steps.reduce((n, s) => n + s.need, 0);
       const out = steps.map((step) => {
         const stepBudget = budget === Infinity ? Infinity : (budget - spent) * (step.need / Math.max(1, needLeft));
@@ -918,7 +1101,11 @@
           const cost = c.owned ? 0 : c.eur;
           if (!c.owned && cost > cap) continue;
           if (stepSpent + cost > stepBudget + 1e-9) continue;
-          if (c.gc) { if (gcLeft <= 0) continue; gcLeft--; }
+          const fast = c.gc && isFastManaGc(c.name);
+          if ((c.gc && gcLeft <= 0) || (fast && fastLeft <= 0) || (c.turn && turnsLeft <= 0)) continue;
+          if (c.gc) gcLeft--;
+          if (fast) fastLeft--;
+          if (c.turn) turnsLeft--;
           used.add(key);
           spent += cost;
           stepSpent += cost;
@@ -928,7 +1115,7 @@
       });
       const gap = out.reduce((n, s, i) => n + (steps[i].land ? 0 : s.short), 0);
       if (backfill && gap > 0) {
-        const more = planAutofill({ steps: [{ key: "backfill", label: backfill.label || "Backfill", need: gap, pool: backfill.pool }], budget: budget === Infinity ? Infinity : Math.max(0, budget - spent), cap, onlyOwned, ownedFirst, gcAllowance: gcLeft, taken: used });
+        const more = planAutofill({ steps: [{ key: "backfill", label: backfill.label || "Backfill", need: gap, pool: backfill.pool }], budget: budget === Infinity ? Infinity : Math.max(0, budget - spent), cap, onlyOwned, ownedFirst, gcAllowance: gcLeft, fastAllowance: fastLeft, turnAllowance: turnsLeft, taken: used });
         if (more.added) { out.push(more.steps[0]); spent += more.spent; }
       }
       const all = out.flatMap((s) => s.picks);
@@ -957,8 +1144,8 @@
       return out;
     }
     // [good, borderline] floors per opening-hand stat, calibrated on a 99-card library:
-    // 36 lands → 3+ lands 50%, keepable 79%; 10 ramp → ramp by T2 59%; 36 lands + 10 ramp
-    // → a 3-drop commander on curve 88%. Below the borderline floor reads as bad.
+    // 36 lands → 3+ lands 50%, keepable 79%; 10 ramp → ramp by T2 63%; 36 lands + 10 ramp
+    // → a 3-drop commander on curve 93%. Below the borderline floor reads as bad.
     const ODDS_BANDS = {
       landsIn7: [0.48, 0.35],
       keepableLands: [0.75, 0.6],
@@ -1209,18 +1396,22 @@
       await runDeckProfilePrepare(folderId, cards, sig, nonBasic, { confirm: false, missingCount: missing.length });
     }
 
-    const deckBracket = {}; // folderId -> estimated minimum bracket (2–4)
+    const deckBracket = {}; // folderId -> estimated minimum bracket (2–5)
     async function enhanceBracket(cards, folderId) {
       const gc = await loadGameChangers();
       const el = $("#da2-bracket");
       if (!el || state.activeFolder !== folderId) return; // deck switched while loading
       const hits = cards.filter((c) => gc.has(frontFaceName(c.name).toLowerCase())).map((c) => c.name);
       const mld = detectMassLandDenial(cards);
-      const bracket = (hits.length >= 4 || mld) ? 4 : (hits.length >= 1 ? 3 : 2);
+      const turns = cards.filter((c) => isExtraTurnText(getOracleText(c))).map((c) => c.name);
+      const { bracket, fast } = estimateBracket({ gcNames: hits, extraTurns: turns.length, massLandDenial: mld });
       deckBracket[folderId] = bracket; // sent with the AI review as power-level context
       const hb = $("#dh-bracket"); if (hb) { hb.textContent = `Bracket ${bracket}`; hb.hidden = false; }
       el.innerHTML = bracketDialHtml(bracket);
-      el.title = `${hits.length} Game Changer${hits.length === 1 ? "" : "s"}${mld ? ", mass land denial" : ""} → minimum Bracket ${bracket} (${BRACKET_NAMES[bracket]})` + (hits.length ? `\n${hits.join(", ")}` : "");
+      const why = [`${hits.length} Game Changer${hits.length === 1 ? "" : "s"}${fast ? ` (${fast} fast mana)` : ""}`, turns.length ? `${turns.length} extra-turn card${turns.length === 1 ? "" : "s"}` : "", mld ? "mass land denial" : ""].filter(Boolean).join(", ");
+      const note = `At least Bracket ${bracket} (${BRACKET_NAMES[bracket]}): ${why}.${bracket < 4 ? " Two-card combos aren't checked; they make it Bracket 4 or higher." : ""}`;
+      el.title = note + (hits.length ? `\n${hits.join(", ")}` : "");
+      el.onclick = () => showToast(note); // phones have no hover
     }
     const comboCountCache = {}; // commander (lowercased front-face) -> { n, hasMore }
     async function enhanceCombos(commanderName, folderId) {
@@ -1572,6 +1763,13 @@
       const lead = basics ? `Suggested split of your ${basics} basics` : `Suggested basics to reach ${landTargetLo} lands`;
       return `<div class="da2-basics"><div class="da2-basics-lead" title="Split by how many mana symbols of each color your spells need.">${lead}</div><div class="da2-basics-line">${parts}</div></div>`;
     }
+    // The plan the Plan checks judged, with the cards behind the count one tap away.
+    function planLineHtml(plan) {
+      if (!plan) return `<div class="da2-wc-line">Game plan: not clear yet. Too few cards match what the commander asks for.</div>`;
+      const list = (label, names) => (names.length ? `<div><b>${label} (${names.length})</b> ${names.map(esc).join(", ")}</div>` : "");
+      return `<details class="da2-plan"><summary class="da2-wc-line">Game plan: ${esc(plan.themes.join(" + "))} · ${plan.cards} cards</summary>
+        ${list("Payoffs", plan.payoffs)}${list("Enablers", plan.enablers)}</details>`;
+    }
     function winConditionsLineHtml(wincons) {
       return wincons.length ? `Win conditions: ${wincons.slice(0, 8).map((w) => esc(w)).join(", ")}` : "Win conditions: none detected";
     }
@@ -1583,7 +1781,7 @@
     function renderAiExtras(data) {
       const v = $("#da2-verdict"); if (v && data.verdict) { v.textContent = data.verdict; v.hidden = false; }
       if (daCtx) {
-        const grade = applyAiGradeContext(computeGrade(daCtx.counts, daCtx.sources, daCtx.stats, daCtx.profile), data);
+        const grade = applyAiGradeContext(computeGrade(daCtx.counts, daCtx.sources, daCtx.stats, daCtx.profile, daCtx.gradeExtra), data);
         updateGradeUi(grade);
         const chipsCard = $("#da2-chips-card"); if (chipsCard) chipsCard.innerHTML = chipsCardHtml(grade.items);
         const detail = $("#da2-role-detail"); if (detail) { detail.hidden = true; detail.innerHTML = ""; delete detail.dataset.roleKey; }
@@ -2144,10 +2342,13 @@
         // Theme steps rank by synergy (theme-specific), others by how often it's played.
         score: themed ? (e.synergy || 0) * 100 + (e.inclusion || 0) * 30 : (e.inclusion || 0) * 100 + (e.synergy || 0) * 40,
         gc: card.game_changer === true || gcSet.has(frontFaceName(card.name).toLowerCase()),
+        turn: isExtraTurnText(getOracleText(card)),
       });
+      const bracket = deckBracket[folderId] || 2;
       const fit = (card) => card && card.legalities?.commander === "legal"
         && (card.color_identity || []).every((c) => colors.includes(c))
-        && !inDeck.has(frontFaceName(card.name).toLowerCase()) && card.id !== commander.id;
+        && !inDeck.has(frontFaceName(card.name).toLowerCase()) && card.id !== commander.id
+        && (bracket >= 5 || !detectMassLandDenial([card]));
       const fromList = (l) => l.cards.map((e) => [e, byName.get(e.name.toLowerCase())]).filter(([, c]) => fit(c));
       const main_ = lists.filter((l) => !l.theme);
       const nonland = main_.flatMap(fromList).filter(([, c]) => !playableAsLand(c));
@@ -2176,14 +2377,16 @@
         { key: "rest", label: "Rest · most played for this commander", target: `${needs.rest}`, need: needs.rest, pool: nonland.map(([e, c]) => cand(e, c)) },
         { key: "lands", label: "Non-basic lands", target: `${Math.round(needs.lands * nbShare)}`, need: Math.round(needs.lands * nbShare), pool: landPool, land: true },
       ].filter((st) => st.need > 0);
-      const gcInDeck = main.filter((c) => gcSet.has(frontFaceName(c.name).toLowerCase())).length;
-      const allowGc = (deckBracket[folderId] || 2) >= 3;
+      const room = bracketRoom(bracket, {
+        gcNames: main.filter((c) => gcSet.has(frontFaceName(c.name).toLowerCase())).map((c) => c.name),
+        extraTurns: main.filter((c) => isExtraTurnText(getOracleText(c))).length,
+      });
       const plan = planAutofill({
         steps,
         budget: Number(afOpts.budget) > 0 ? Number(afOpts.budget) : Infinity,
         cap: Number(afOpts.cap) > 0 ? Number(afOpts.cap) : Infinity,
         onlyOwned: afOpts.onlyOwned, ownedFirst: afOpts.ownedFirst,
-        gcAllowance: allowGc ? Math.max(0, 3 - gcInDeck) : 0,
+        gcAllowance: room.gc, fastAllowance: room.fast, turnAllowance: room.turns,
         backfill: { label: "Backfill · other good fits", pool: [...nonland.map(([e, c]) => cand(e, c)), ...lists.filter((l) => l.theme).flatMap(fromList).filter(([, c]) => !playableAsLand(c)).map(([e, c]) => cand(e, c, true))] },
       });
 
@@ -2198,13 +2401,17 @@
       const split = suggestBasicSplit(pips, basicsNeed);
       const basicCards = Object.keys(split).length ? await scryfallByNames(Object.keys(split).map((c) => BASIC_OF[c])) : new Map();
       const basics = Object.entries(split).filter(([, n]) => n > 0).map(([c, n]) => ({ color: c, qty: n, card: basicCards.get(BASIC_OF[c].toLowerCase()) })).filter((b) => b.card);
-      return { plan, basics, allowGc, colors };
+      return { plan, basics, colors };
     }
 
     function afSetupHtml() {
       const strategy = afCtx.themes.filter((t) => !/companion/i.test(t.slug)).slice(0, 14);
       const restrict = afCtx.themes.filter((t) => /companion/i.test(t.slug));
-      const allowGc = (deckBracket[afCtx.folderId] || 2) >= 3;
+      const bracketNote = {
+        3: "Bracket 3 deck: up to 3 Game Changers in total, no fast mana.",
+        4: "Bracket 4 deck: up to 6 Game Changers in total, 3 of them fast mana.",
+        5: "Bracket 5 deck: no limit on Game Changers.",
+      }[deckBracket[afCtx.folderId]] || "No Game Changers, so the deck stays bracket 2.";
       return `<div class="af">
         <div class="af-sec"><div class="da-h">Themes · from EDHREC decks for ${esc(frontFaceName(afCtx.commander.name))}</div>
           <div class="af-themes">${strategy.length ? strategy.map((t) => `<button type="button" class="af-theme${afOpts.themes.includes(t.slug) ? " on" : ""}" data-af-theme="${esc(t.slug)}">${esc(t.name)}<span>${t.count}</span></button>`).join("") : `<span class="da2-vsub">EDHREC has no themes for this commander yet.</span>`}</div>
@@ -2221,7 +2428,7 @@
             const help = { any: "Any card can be picked; your collection gets no preference.", first: "Cards you own count as free and are picked before others.", only: "Only cards from your collection; slots it can't fill stay open." }[src];
             return `<div class="af-src"><span class="af-src-l" id="af-src-l">Cards to use</span><div class="seg-control" role="radiogroup" aria-labelledby="af-src-l">${opt("any", "Any cards")}${opt("first", "Mine first")}${opt("only", "Only mine")}</div><small>${help}</small></div>`;
           })()}
-          <div class="da2-vsub">${allowGc ? "Bracket 3 deck: up to 3 Game Changers in total." : "No Game Changers, so the deck stays bracket 2."}</div>
+          <div class="da2-vsub">${bracketNote}</div>
         </div></div>
       </div>`;
     }

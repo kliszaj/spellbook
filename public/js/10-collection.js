@@ -351,6 +351,7 @@
       el.querySelector(".detail-btn").addEventListener("click", (e) => { e.stopPropagation(); showDetail(card); });
       el.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, select")) showDetail(card); });
       el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCardContextMenu(card, e.clientX, e.clientY, { deckActions: false }); });
+      el.dataset.cardId = card.id;
       return el;
     }
 
@@ -773,6 +774,7 @@
       el.querySelector(".detail-btn").addEventListener("click", (e) => { e.stopPropagation(); showDetail(card); });
       el.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, select")) showDetail(card); });
       el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCardContextMenu(card, e.clientX, e.clientY, { deckActions: false }); });
+      el.dataset.cardId = card.id;
       return el;
     }
 

@@ -132,7 +132,6 @@
     const detailCombosBtn = $("#detail-combos-btn");
     const detailEdhrecBtn = $("#detail-edhrec-btn");
     const typeFilterEl = $("#type-filter");
-    const sideMenu = $("#side-menu");
     const folderRail = $("#folder-rail");
     const historyList = $("#history-list");
     const cacheList = $("#cache-list");
@@ -144,8 +143,6 @@
     const popAddForm = $("#pop-add-form");
     const popAddInput = $("#pop-add-input");
     const cardContextMenu = $("#card-context-menu");
-    const navCollapseBtn = $("#nav-collapse-btn");
-    const detailCollapseBtn = $("#detail-collapse-btn");
     const ICON_RECENTS = icon("history");
     const ICON_WAND = icon("wand-sparkles");
     const ICON_LIST_PLUS = icon("list-plus");
@@ -153,25 +150,10 @@
     const ICON_ADD_UPLOAD = icon("upload");
     const ICON_ADD_BINDER = icon("folder-plus");
     const ICON_FOLDER = icon("folder");
-    const ICON_CHEVRON_LEFT = icon("chevron-left");
-    // The rail header icon reflects the active tab: recents (clock) for Search, folder for Saved.
-    function railModeIcon() { return state.activeTab === "saved" || state.activeTab === "collection" ? ICON_FOLDER : ICON_RECENTS; }
-    function navPanelLabel() { return state.activeTab === "saved" ? "decks" : "recents"; }
-    function updateNavCollapseButton() {
-      const collapsed = appShell.classList.contains("nav-collapsed");
-      const action = collapsed ? "Expand" : "Collapse";
-      navCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
-      navCollapseBtn.title = `${action} ${navPanelLabel()}`;
-      navCollapseBtn.setAttribute("aria-label", navCollapseBtn.title);
-      navCollapseBtn.innerHTML = collapsed ? railModeIcon() : ICON_CHEVRON_LEFT;
-    }
-    function updateRailIcon() {
-      const saved = state.activeTab === "saved";
-      const label = saved ? "Decks" : "Recents";
-      const railIcon = $("#rail-icon");
-      if (railIcon) { railIcon.innerHTML = railModeIcon(); railIcon.title = label; railIcon.setAttribute("aria-label", label); }
-      updateNavCollapseButton();
-    }
+    const ICON_LIST = icon("list");
+    // Scryfall CDN paths the server's image cache accepts (see cachedImg). Up here because the
+    // deck rail draws commander art during start-up.
+    const SCRYFALL_IMG_RE = /^https:\/\/cards\.scryfall\.io\/((small|normal|large|art_crop|border_crop)\/(front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.(jpg|png))(\?.*)?$/;
     const ICON_SORT_ASC = icon("arrow-up");
     const ICON_SORT_DESC = icon("arrow-down");
 
@@ -230,9 +212,8 @@
       state.activeTab = tab;
       document.querySelectorAll("[data-tab]").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(`[data-tab="${tab}"]`).forEach((b) => b.classList.add("active"));
-      sideMenu.classList.remove("search-mode", "saved-mode", "collection-mode");
-      sideMenu.classList.add(tab === "saved" ? "saved-mode" : tab === "collection" ? "collection-mode" : "search-mode");
-      updateRailIcon();
+      appShell.classList.toggle("decks", tab === "saved");
+      appShell.classList.toggle("collection", tab === "collection");
       if (typeof closeSwapsView === "function") closeSwapsView();
       $("#search-content").classList.toggle("hidden", tab !== "search");
       $("#saved-section").classList.toggle("visible", tab === "saved");
@@ -469,67 +450,4 @@
       if (!btn) return;
       runHistorySearch(btn.dataset.query || "", btn.dataset.ci || "", btn.dataset.forceAi === "true");
     });
-
-    // Side panels blur + fade their contents: closing fades out first, then collapses (the
-    // contents become display:none, which can't animate); opening expands, then blurs in.
-    const PANEL_FADE_MS = 170;
-    const PANEL_WIDEN_MS = 230; // matches the .app-shell grid-template-columns transition (0.22s)
-    const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    function togglePanel(panel, cls, onDone) {
-      if (panel._panelAnim) return; // ignore clicks mid-animation
-      const closing = !appShell.classList.contains(cls);
-      if (reduceMotion()) { appShell.classList.toggle(cls); onDone(); return; }
-      if (closing) {
-        panel._panelAnim = true;
-        panel.classList.add("panel-fading-out");
-        setTimeout(() => {
-          appShell.classList.add(cls);
-          panel.classList.remove("panel-fading-out");
-          panel._panelAnim = false;
-          onDone();
-        }, PANEL_FADE_MS);
-      } else {
-        // Widen first with the contents hidden and skipped by layout (no text re-wrapping
-        // every frame), then blur them in once the column has reached its full width.
-        panel._panelAnim = true;
-        panel.classList.remove("panel-fading-in");
-        panel.classList.add("panel-opening");
-        appShell.classList.remove(cls);
-        onDone();
-        setTimeout(() => {
-          panel.classList.remove("panel-opening");
-          panel.classList.add("panel-fading-in");
-          panel._panelAnim = false;
-          setTimeout(() => panel.classList.remove("panel-fading-in"), 380);
-        }, PANEL_WIDEN_MS);
-      }
-    }
-
-    navCollapseBtn.addEventListener("click", () => {
-      togglePanel($(".side-menu"), "nav-collapsed", updateNavCollapseButton);
-    });
-
-    // The card panel shows only while a card is selected (desktop; phones use a bottom sheet).
-    // Closing it (✕, Esc, or a click on empty space) clears the selection.
-    function setDetailOpen(open) {
-      if (isPhoneNow()) return;
-      appShell.classList.toggle("detail-collapsed", !open);
-    }
-    function closeDetail() {
-      state.detailCard = null;
-      $("#detail-panel").classList.add("empty");
-      setDetailOpen(false);
-    }
-    detailCollapseBtn.innerHTML = icon("x");
-    detailCollapseBtn.title = "Close (Esc)";
-    detailCollapseBtn.setAttribute("aria-label", "Close the card panel");
-    detailCollapseBtn.removeAttribute("aria-expanded");
-    detailCollapseBtn.addEventListener("click", closeDetail);
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !state.detailCard || isPhoneNow() || e.defaultPrevented) return;
-      if (e.target.closest?.("input, textarea, select")) return;
-      if (document.querySelector(".modal-overlay.visible, .context-menu.visible, .save-popover.visible, .cmdk-scrim:not([hidden]), .af-scrim:not([hidden])")) return;
-      closeDetail();
-    });
-    if (!isPhoneNow()) appShell.classList.add("detail-collapsed");
 

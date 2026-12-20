@@ -53,6 +53,7 @@
       const manaItems = manaShort.map((i) => i.key === "lands"
         ? { label: "Lands", have: s.lands, want: i.lo, run: () => guidedSearch(deck, { role: "lands", label: "Lands", want: i.lo, query: `t:land -t:basic id<=${id}` }) }
         : { label: i.label, have: fmtScoreNum(i.value), want: i.lo, run: () => { const col = i.key.slice(7).toLowerCase(); guidedSearch(deck, { role: i.key, label: i.label, want: i.lo, query: `(t:land or otag:ramp) produces:${col} id<=${id}` }); } });
+      let mana;
       if (m0 && m0.key === "lands") mana = { title: `Add ${Math.ceil(m0.lo - m0.value)} lands`, note: `You have ${s.lands}; aim for ${m0.lo}–${m0.hi}.`, action: { label: "Find lands", run: () => guidedSearch(deck, { role: "lands", label: "Lands", want: m0.lo, query: `t:land -t:basic id<=${id}` }) } };
       else if (m0) { const col = m0.key.slice(7).toLowerCase(); mana = { title: `More ${m0.label.toLowerCase()}`, note: `${fmtScoreNum(m0.value)} of ${m0.lo} needed.`, action: { label: `Find ${COLOR_FULL[col.toUpperCase()] || ""} sources`.replace("  ", " "), run: () => guidedSearch(deck, { role: m0.key, label: m0.label, want: m0.lo, query: `(t:land or otag:ramp) produces:${col} id<=${id}` }) } }; }
       else if (landsHigh) mana = { title: `Cut ${Math.ceil(landsHigh.value - landsHigh.hi)} lands`, note: `${s.lands} lands is above the ${landsHigh.hi} target.` };
@@ -394,7 +395,7 @@
     }
 
     // One click: work out the missing staples and add them straight to the main deck.
-    // Bracket 1–2 decks get no Game Changers; a bracket 3 deck may fill up to 3 in total.
+    // Game Changers are only added while they fit the deck's current bracket (bracketRoom).
     async function addStaplesToDeck(deck, commander) {
       const btn = $("#da2-add-btn");
       const folderId = deck.id;
@@ -409,11 +410,10 @@
           stapleLandsFor(colors),
           commander ? fetch(`/api/edhrec/commander?name=${encodeURIComponent(commander.name)}`).then((r) => (r.ok ? r.json() : { cards: [] })).catch(() => ({ cards: [] })) : { cards: [] },
         ]);
-        const gcInDeck = main.filter((c) => gc.has(frontFaceName(c.name).toLowerCase())).length;
-        const gcAllowance = (deckBracket[folderId] || 2) >= 3 ? Math.max(0, 3 - gcInDeck) : 0;
+        const room = bracketRoom(deckBracket[folderId] || 2, { gcNames: main.filter((c) => gc.has(frontFaceName(c.name).toLowerCase())).map((c) => c.name) });
         const pipWeight = {};
         colorSourceStats(main, folderId, colors).forEach((src) => { pipWeight[src.c] = src.pips; });
-        const names = pickStaples({ colors, inDeck, edhrec: edhrec.cards || [], landsByCycle, gameChangers: gc, gcAllowance, pipWeight });
+        const names = pickStaples({ colors, inDeck, edhrec: edhrec.cards || [], landsByCycle, gameChangers: gc, gcAllowance: room.gc, fastAllowance: room.fast, pipWeight });
         if (!names.length) { showToast("No staples missing — this deck already has them."); return; }
         const found = [];
         for (let i = 0; i < names.length; i += 75) {
@@ -484,7 +484,7 @@
           ${doubles.has(c) ? `<span>${c}${c} by T3 <b class="da2-odds da2-odds-${colorTone(r.doubleByT3[c], 0.6, 0.45)}">${pct(r.doubleByT3[c])}</b></span>` : ""}
         </div>`).join("");
       el.innerHTML = `
-        <div class="da-h">Turns 1–5 · ${r.trials.toLocaleString()} simulated games on the play</div>
+        <div class="da-h">Turns 1–5 · ${r.trials.toLocaleString()} simulated games</div>
         <div class="sim-chart" aria-label="Average mana available per turn">${bars}</div>
         <div class="sim-cap">Average mana available each turn (lands + ramp; tapped lands count from the next turn)</div>
         <div class="da2-hand-odds">
@@ -537,11 +537,17 @@
       const flow = cardFlowStats(roleDetails);
       const wincons = detectWinCons(cards, profiles);
 
-      const grade = applyAiGradeContext(computeGrade(counts, sources, s, profile), cached);
+      const plan = deckPlan({ cards, commander, tags: identityTags, qtyOf: (c) => cardQty(folderId, c.id), profileOf: (c) => (profiles ? profiles[cardOracleId(c)] : null) });
+      // Rules text alone misses many finishers, so win conditions are only graded once most
+      // of the deck has AI card profiles; until then they are just listed.
+      const spells = cards.filter((c) => !isLandCard(c));
+      const profiled = profiles ? spells.filter((c) => profiles[cardOracleId(c)]).length : 0;
+      const gradeExtra = { plan, wincons: profiled > spells.length / 2 ? wincons : null, tags: identityTags };
+      const grade = applyAiGradeContext(computeGrade(counts, sources, s, profile, gradeExtra), cached);
       const verdict = (cached && cached.verdict) ? cached.verdict : gapSummary(grade.items, { total: s.total });
       const subnoteText = staleReview ? "Deck changed since the last analysis — showing the previous AI review. Run it again to refresh." : "";
 
-      daCtx = { folderId, sources, stats: s, profile, roleDetails, flow, counts }; // let AI review refine the grade while retaining card-level evidence
+      daCtx = { folderId, sources, stats: s, profile, roleDetails, flow, counts, gradeExtra }; // let AI review refine the grade while retaining card-level evidence
       daCurveCtx = { folderId, cards, stats: s, profile, identityTags }; // lets filter changes repaint only the mana curve
       // A review for this exact deck is still running (see reviewDeckWithAI) — the button
       // and fix-wrap must keep showing that, even though this render was triggered by
@@ -585,6 +591,7 @@
             <div class="da2-chips-card" id="da2-chips-card">${chipsCardHtml(grade.items)}</div>
             <div class="da2-role-detail" id="da2-role-detail" hidden></div>
             <div class="da2-wc">
+              ${planLineHtml(plan)}
               <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
               <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>
             </div>
@@ -834,7 +841,6 @@
       detailCombosBtn.style.display = cardShowsCombos(card) ? "" : "none";
       detailEdhrecBtn.style.display = cardShowsCombos(card) ? "" : "none";
       $("#detail-panel").classList.remove("empty");
-      setDetailOpen(true);
     }
 
     // Only legendary creatures can be a deck's commander.

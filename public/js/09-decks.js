@@ -265,6 +265,43 @@
       input.addEventListener("blur", () => finish(true));
     }
 
+    // A deck's picture: its commander's art, or null (the CSS placeholder shows).
+    function deckArt(deck) {
+      const card = deck.commanderId && state.savedCards.find((c) => c.id === deck.commanderId);
+      const uris = card && (card.image_uris || card.card_faces?.[0]?.image_uris);
+      return uris ? cachedImg(uris.art_crop || (uris.normal || "").replace("/normal/", "/art_crop/")) || null : null;
+    }
+    function renderDeckRail(decks) {
+      const rail = $("#deck-rail");
+      const html = `<button type="button" class="dr-btn dr-add" data-rail="new" title="New deck" aria-label="New deck"><span class="dr-tile">${ICON_ADD_PLUS}</span><span class="dr-name" aria-hidden="true">New</span></button>
+        <div class="dr-list">${decks.map((d) => {
+          const art = deckArt(d), on = d.id === state.activeFolder;
+          return `<button type="button" class="dr-btn${on ? " active" : ""}" data-rail-deck="${escAttr(d.id)}" title="${escAttr(d.name)}" aria-label="${escAttr(d.name)}"${on ? ' aria-current="true"' : ""}><span class="dr-art">${art ? `<img src="${escAttr(art)}" alt="" onerror="this.remove()">` : ""}</span><span class="dr-name" aria-hidden="true">${esc(d.name)}</span></button>`;
+        }).join("")}</div>
+        ${decks.length ? `<button type="button" class="dr-btn dr-all" data-rail="all" title="All decks: names, rename, delete" aria-label="All decks" aria-haspopup="dialog"><span class="dr-tile">${ICON_LIST}</span><span class="dr-name" aria-hidden="true">All</span></button>` : ""}`;
+      if (rail._html === html) return; // unchanged: keep the scroll position and loaded pictures
+      const old = rail.querySelector(".dr-list"), x = old?.scrollLeft || 0, y = old?.scrollTop || 0;
+      const focused = rail.contains(document.activeElement) ? document.activeElement.dataset.railDeck : null;
+      rail._html = html;
+      rail.innerHTML = html;
+      const list = rail.querySelector(".dr-list");
+      list.scrollLeft = x;
+      list.scrollTop = y;
+      if (focused) [...list.children].find((b) => b.dataset.railDeck === focused)?.focus({ preventScroll: true });
+    }
+    function selectDeck(id) {
+      if (id !== state.activeFolder) leaveFocus();
+      state.activeFolder = id;
+      renderSavedCards();
+    }
+    $("#deck-rail").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-rail], [data-rail-deck]");
+      if (!b) return;
+      if (b.dataset.rail === "new") openNewDeck();
+      else if (b.dataset.rail === "all") openPicker(b);
+      else selectDeck(b.dataset.railDeck);
+    });
+
     function renderFolderRail() {
       ensureActiveDeck();
       const items = state.folders.filter((f) => f.id !== pendingDeckDelete?.id);
@@ -283,6 +320,7 @@
       });
       html += `<div class="rail-divider"></div><button class="folder-add" id="folder-add-btn" type="button"><span class="add-ico">${ICON_ADD_PLUS}</span>New deck</button>`;
       folderRail.innerHTML = html;
+      renderDeckRail(items);
     }
 
     folderRail.addEventListener("click", (e) => {
@@ -297,7 +335,7 @@
       if (e.target.closest("#folder-add-btn")) { openNewDeck(); return; }
       if (e.target.closest(".renaming")) return;
       const btn = e.target.closest(".folder-btn");
-      if (btn) { state.activeFolder = btn.dataset.folder; state.addingClosed = false; renderSavedCards(); }
+      if (btn) { state.addingClosed = false; selectDeck(btn.dataset.folder); }
     });
 
     // ── Save-to-folder popover ──
@@ -516,9 +554,13 @@
     // Clicking empty space deselects the focused card. Interactive elements and the
     // panels that act on the focused card are exempt so acting never deselects.
     document.addEventListener("click", (e) => {
-      if (!state.detailCard) return;
-      if (e.target.closest(".card-item, .detail-panel, .save-popover, .context-menu, .modal-overlay, button, input, select, textarea, label, a, summary")) return;
-      closeDetail();
+      if (!state.detailCard && !focusUi.open) return;
+      if (e === focusUi.event || !e.target.isConnected) return; // this click opened the card
+      if (e.target.closest(".card-item, .detail-panel, .ctx-pop, .card-lightbox, .save-popover, .context-menu, .modal-overlay, button, input, select, textarea, label, a, summary")) return;
+      if (!(focusUi.pinned && focusWide.matches)) return closeFocus();
+      state.detailCard = null;
+      $("#detail-panel").classList.add("empty");
+      updateFocusStack();
     });
 
     // Reflect save state everywhere after a membership change.
@@ -554,7 +596,6 @@
     // Scryfall card images go through the server's disk cache (/img/…, see lib/image-cache.js)
     // so every device gets them from the Unraid box after the first load. Mirrors
     // toCachedUrl on the server: only Scryfall CDN paths are rewritten.
-    const SCRYFALL_IMG_RE = /^https:\/\/cards\.scryfall\.io\/((small|normal|large|art_crop|border_crop)\/(front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.(jpg|png))(\?.*)?$/;
     function cachedImg(url) {
       const m = SCRYFALL_IMG_RE.exec(String(url || ""));
       return m ? `/img/${m[1]}` : (url || "");
