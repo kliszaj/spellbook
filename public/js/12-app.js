@@ -18,7 +18,7 @@
           const cmd = deck.commanderId ? state.savedCards.find((c) => c.id === deck.commanderId) : null;
           act(`Autofill ${deck.name}`, () => { go("saved"); openAutofill(deck, cmd); });
           act(`Goldfish ${deck.name}`, () => openGoldfish(deck));
-          act(`AI review of ${deck.name}`, () => { go("saved"); renderSavedCards(); setTimeout(() => $("#da-review-btn")?.click(), 60); });
+          if (deckMainTotal(deck.id) >= ANALYSIS_MIN_CARDS) act(`AI review of ${deck.name}`, () => { go("saved"); deckSection = "deck"; renderSavedCards(); openDetails("ai"); $("#da-review-btn")?.click(); });
           act(`Export ${deck.name}`, () => { go("saved"); renderSavedCards(); setTimeout(() => savedExportBtn?.click(), 60); });
           const path = lastDeckPath && lastDeckPath.deckId === deck.id ? lastDeckPath : null;
           const st = path?.steps[path.current];
@@ -238,8 +238,17 @@
       });
     });
 
+    // Where the switcher sits: the top of the page, except on Collection, where it goes under the
+    // filter field: at the start of the sort row on desktop, on its own line above it on phone.
+    function placeCtxRow() {
+      const row = $(".m-ctx-row"), bar = $("#collection-section .sort-bar"), panel = $(".content-panel");
+      const [parent, before] = state.activeTab !== "collection" ? [panel, panel.firstElementChild]
+        : isPhone() ? [bar.parentElement, bar] : [bar, bar.firstElementChild];
+      if (before !== row && !(row.parentElement === parent && row.nextElementSibling === before)) parent.insertBefore(row, before);
+    }
     // Context switcher: the deck (Decks), the binder (Collection) or recent searches (Search).
     function updateMobileCtx() {
+      placeCtxRow();
       const label = $("#m-ctx-label"), count = $("#m-ctx-count"), add = $("#m-ctx-add");
       if (!label) return;
       if (state.activeTab === "saved") {
@@ -359,7 +368,7 @@
     let lp = null, lpFired = false;
     document.addEventListener("touchstart", (e) => {
       if (!isPhone() || e.touches.length !== 1) return;
-      const el = e.target.closest(".card-item");
+      const el = e.target.closest(".card-item, .gc-pick");
       if (!el) return;
       const t = e.touches[0];
       clearTimeout(lp?.timer);
@@ -447,6 +456,7 @@
       } else {
         closeSheets();
         searchInput.setAttribute("placeholder", desktopPlaceholder);
+        updateMobileCtx();
       }
     }
     phoneMq.addEventListener?.("change", applyPhoneMode);

@@ -3,7 +3,7 @@
     // already filtered for the step's job, ordered by EDHREC popularity. No AI involved.
     const ROLE_SEARCH = {
       ramp: "otag:ramp", draw: "otag:draw", removal: "otag:removal -otag:board-wipe", wipes: "otag:board-wipe",
-      tutors: "otag:tutor", interaction: "(otag:counterspell or (otag:removal (t:instant or kw:flash)))",
+      tutors: "otag:tutor -otag:ramp", interaction: "(otag:counterspell or (otag:removal (t:instant or kw:flash)))",
       graveyardHate: "otag:graveyard-hate", protection: "(otag:gives-protection or otag:gives-hexproof or otag:gives-indestructible)",
     };
     const PATH_ROLE_KEYS = ["ramp", "draw", "removal", "wipes", "interaction"];
@@ -63,18 +63,6 @@
         : { key: "mana", label: "Mana", sub: `${s.lands} lands · ok`, done: true, title: "Mana base on target", note: `${s.lands} lands, colour sources covered, avg MV ${s.avgMv.toFixed(1)}.` });
 
       const over = s.total - 100;
-      const openCuts = () => {
-        daTab = "health"; trimOpenKey = null; trimShowAll = false;
-        lsSet("deck_analysis_collapsed", "false");
-        try { lsSet("deck_analysis_tab", daTab); } catch {}
-        renderSavedCards();
-        requestAnimationFrame(() => {
-          const target = $("#da2-trim") || dA;
-          const covered = ($("header")?.offsetHeight || 0) + ($("#deck-progress")?.offsetHeight || 0) + 20;
-          window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - covered, behavior: "smooth" });
-          target.classList.remove("da2-flash"); void target.offsetWidth; target.classList.add("da2-flash");
-        });
-      };
       steps.push(over > 0
         ? { key: "cut", label: "Cut to 100", sub: `${over} over`, done: false, title: `Cut ${over} card${over === 1 ? "" : "s"}`, note: "Cuts go to Candidates, so nothing is lost.", action: { label: "Start cutting", run: () => { deckSection = "cut"; renderSavedCards({ filtersOnly: true }); window.scrollTo({ top: 0, behavior: "smooth" }); } } }
         : { key: "cut", label: "Cut to 100", sub: s.total === 100 ? "100 ✓" : `${s.total} now`, done: s.total === 100, title: s.total === 100 ? "Exactly 100" : `${100 - s.total} to go`, note: s.total === 100 ? "Deck is complete." : "Add cards first; cut once you're over 100." });
@@ -214,6 +202,8 @@
       if (!deck) return 0;
       const cards = getFolderCards(deck.id).filter((c) => !isMaybe(deck.id, c.id));
       if (t.role === "lands") return computeDeckStats(cards, deck.id).lands;
+      if (t.role === "fill") return computeDeckStats(cards, deck.id).total;
+      if (t.role === "cheap") return computeDeckStats(cards, deck.id).curve.slice(0, 3).reduce((a, b) => a + b, 0);
       if (t.role.startsWith("source-")) {
         const commander = deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
         return colorSourceStats(cards, deck.id, deckColors(cards, commander)).find((x) => x.c === t.role.slice(7))?.have || 0;
@@ -307,9 +297,6 @@
       const status = over ? `${over} over 100 · cut to finish` : s.total < 100 ? `${100 - s.total} to go` : "100 cards · ready to play";
       const cand = deck ? maybeCards(deck).length : 0;
       const mode = (k, label, n) => `<button type="button" role="radio" data-section="${k}" aria-checked="${deckSection === k}" tabindex="${deckSection === k ? 0 : -1}">${label}${n !== "" ? ` <b>${n}</b>` : ""}</button>`;
-      const step = path && path.steps[path.current];
-      const allDone = path && path.steps.every((x) => x.done);
-      const issue = !path ? "" : allDone ? "Everything on target" : step.title;
       const bracket = deck && deckBracket[deck.id];
       const analysable = s.total >= ANALYSIS_MIN_CARDS;
       el.innerHTML = `
@@ -318,12 +305,6 @@
           <div class="dh-t"><div class="dh-name">${esc(name)}${colors.length ? manaPipsHtml(colors) : ""}</div><small><span class="${over ? "over" : ""}">${status}</span> · ${s.lands} lands · avg MV ${s.avgMv.toFixed(1)} · €${s.price.toFixed(2)}${own ? ` · own ${own.owned} of ${own.total}` : ""}</small></div>
           <div class="dh-actions">
             <button type="button" class="dh-play" data-playtest title="Open this deck in Playmat" ${s.total ? "" : "disabled"}>${icon("play", { filled: true })}<span>Playtest</span></button>
-            <div class="dh-more">
-              <button type="button" class="dh-more-btn" aria-label="More ways to playtest" aria-haspopup="menu" aria-expanded="false">${icon("chevron-down")}</button>
-              <div class="dh-menu" role="menu" hidden>
-                <button type="button" role="menuitem" data-goldfish>${icon("layers")}<span><b>Goldfish in Spellbook</b><small>Turn by turn, or 500 quick games</small></span></button>
-              </div>
-            </div>
           </div>
         </div>
         <div class="dh-bar">
@@ -331,8 +312,7 @@
           <div class="dh-health">
             ${grade ? `<span class="dh-grade ${gradeTone(grade)}" id="deck-progress-grade">${grade}</span>` : ""}
             ${bracket ? `<span class="dh-bracket" id="dh-bracket">Bracket ${bracket}</span>` : `<span class="dh-bracket" id="dh-bracket" hidden></span>`}
-            ${issue ? `<span class="dh-issue">${esc(issue)}</span>` : ""}
-            ${analysable ? `<button type="button" class="dh-analysis" aria-expanded="${analysisOpen}" aria-controls="deck-analysis">${analysisOpen ? "Hide analysis" : "Analysis"}</button>` : `<span class="dh-lock">Analysis at ${ANALYSIS_MIN_CARDS} cards</span>`}
+            ${analysable ? "" : `<span class="dh-lock">Analysis at ${ANALYSIS_MIN_CARDS} cards</span>`}
             ${autofill ? `<button type="button" class="dh-analysis dp-autofill">${ICON_WAND}Autofill</button>` : ""}
           </div>
         </div>
@@ -341,11 +321,6 @@
       wireDeckPath(el);
       if (autofill) el.querySelector(".dp-autofill").addEventListener("click", autofill);
       el.querySelector("[data-playtest]")?.addEventListener("click", () => $("#saved-playmat-btn").click());
-      const moreBtn = el.querySelector(".dh-more-btn"), menu = el.querySelector(".dh-menu");
-      moreBtn.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; moreBtn.setAttribute("aria-expanded", String(!menu.hidden)); if (!menu.hidden) menu.querySelector("button")?.focus(); });
-      menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); menu.hidden = true; moreBtn.focus(); } });
-      el.querySelector("[data-goldfish]").addEventListener("click", () => { menu.hidden = true; if (deck) openGoldfish(deck); });
-      el.querySelector(".dh-analysis:not(.dp-autofill)")?.addEventListener("click", () => setDeckAnalysisOpen(!analysisOpen));
       const switched = el.dataset.deck !== name;
       el.dataset.deck = name;
       el.hidden = false;
@@ -358,7 +333,6 @@
         $("#deck-progress")?.classList.toggle("stuck", !entry.isIntersecting && entry.boundingClientRect.top < 80);
       }, { rootMargin: "-73px 0px 0px 0px", threshold: 0 }).observe($("#deck-progress-sentinel"));
     }
-    document.addEventListener("click", (e) => { const m = document.querySelector(".dh-menu:not([hidden])"); if (m && !e.target.closest(".dh-more")) { m.hidden = true; m.parentNode.querySelector(".dh-more-btn")?.setAttribute("aria-expanded", "false"); } });
     function hideDeckProgress() { const el = $("#deck-progress"); if (el) { el.hidden = true; el.innerHTML = ""; } }
 
     // Small bottom toast with an optional action (e.g. Undo).
@@ -397,9 +371,9 @@
     // One click: work out the missing staples and add them straight to the main deck.
     // Game Changers are only added while they fit the deck's current bracket (bracketRoom).
     async function addStaplesToDeck(deck, commander) {
-      const btn = $("#da2-add-btn");
+      const btn = $("#gc-staples");
       const folderId = deck.id;
-      if (btn) { btn.disabled = true; btn.querySelector("span").textContent = "Adding staples…"; }
+      if (btn) { btn.disabled = true; btn.textContent = "Adding staples…"; }
       try {
         const deckCards = getFolderCards(folderId);
         const main = deckCards.filter((c) => !isMaybe(folderId, c.id));
@@ -436,8 +410,8 @@
       } catch (err) {
         showToast(`Couldn't add staples: ${err.message || "network error"}`);
       } finally {
-        const b = $("#da2-add-btn");
-        if (b) { b.disabled = false; b.querySelector("span").textContent = "Add cards"; }
+        const b = $("#gc-staples");
+        if (b) { b.disabled = false; b.textContent = "Add staples"; }
       }
     }
 
@@ -499,7 +473,6 @@
 
     function renderDeckAnalysis(deck, cards) {
       if (!cards.length) { dA.style.display = "none"; dA.innerHTML = ""; hideDeckProgress(); return; }
-      const collapsed = false; // the whole panel is shown or hidden from the deck header
       const folderId = deck ? deck.id : state.activeFolder;
       const s = computeDeckStats(cards, folderId);
       const commander = deck && deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
@@ -520,7 +493,8 @@
       const sig = deckSig(cards, folderId, commander?.name);
       // The sample hand survives incidental re-renders (AI profile loads, grade recompute)
       // but resets once the deck itself changes — same signature the review cache keys on.
-      if (handStateSig !== sig) { handState = null; handStateSig = sig; edhrecShowAll = false; daOpenRole = null; }
+      if (handStateSig !== sig) { handState = null; handStateSig = sig; daOpenRole = null; }
+      if (daDeckId !== folderId) { daDeckId = folderId; daOpenGap = null; daDetails = null; daPicks = new Map(); }
       const reviewEntry = deckReviewCache[folderId];
       const validEntry = reviewEntry && typeof reviewEntry.sig === "string" && reviewEntry.sig.startsWith(`${DECK_REVIEW_CACHE_VERSION}|`) ? reviewEntry : null;
       const cached = validEntry ? validEntry.data : null;
@@ -544,9 +518,6 @@
       const profiled = profiles ? spells.filter((c) => profiles[cardOracleId(c)]).length : 0;
       const gradeExtra = { plan, wincons: profiled > spells.length / 2 ? wincons : null, tags: identityTags };
       const grade = applyAiGradeContext(computeGrade(counts, sources, s, profile, gradeExtra), cached);
-      const verdict = (cached && cached.verdict) ? cached.verdict : gapSummary(grade.items, { total: s.total });
-      const subnoteText = staleReview ? "Deck changed since the last analysis — showing the previous AI review. Run it again to refresh." : "";
-
       daCtx = { folderId, sources, stats: s, profile, roleDetails, flow, counts, gradeExtra }; // let AI review refine the grade while retaining card-level evidence
       daCurveCtx = { folderId, cards, stats: s, profile, identityTags }; // lets filter changes repaint only the mana curve
       // A review for this exact deck is still running (see reviewDeckWithAI) — the button
@@ -556,73 +527,55 @@
 
       const cb = colorBalanceFor(cards, folderId, colors, sources);
       renderDeckProgress({ name: deckName, colors, s, own, grade: s.total >= 90 ? grade.letter : null, path: deck ? deckPath(deck, cards, { s, counts, sources, profile, commander }) : null });
-      const tab = DA_TABS.some(([k]) => k === daTab) ? daTab : "health";
-      const tabBtn = ([k, label]) => {
-        const badge = k === "health" && s.total > 100 ? ` <span class="da2-tab-badge">${s.total - 100}</span>` : "";
-        return `<button type="button" class="da2-tab${k === tab ? " on" : ""}" role="tab" data-da-tab="${k}" aria-selected="${k === tab}" aria-controls="da2-pane-${k}">${label}${badge}</button>`;
+      const gaps = deck ? deckGaps(grade.items, s.total) : [];
+      // EDHREC numbers rank the cuts; this repaints the panel once they arrive.
+      const ed = commander && gaps.some((g) => g.kind === "cut") ? ensureEdhrecLoaded(commander.name, folderId) : null;
+      const typeTargets = typeTargetsFor(identityLensKeys(identityTags));
+      const spellsHave = (s.typeCounts.instant || 0) + (s.typeCounts.sorcery || 0);
+      trimCtx = {
+        budget: trimBudget([
+          { key: "lands", label: "Lands", have: s.lands, lo: profile.landTarget[0], hi: profile.landTarget[1] },
+          ...ROLE_KEYS.map((k) => ({ key: k, label: AI_LABEL[k] || k, have: counts[k] || 0, lo: profile.roleTargets[k][0], hi: profile.roleTargets[k][1] })),
+          ...TYPE_GUIDE_ROWS.map(([k, label]) => ({ key: k, label, have: k === "spells" ? spellsHave : (s.typeCounts[k] || 0), lo: typeTargets[k][0], hi: typeTargets[k][1] })),
+        ], s.total),
+        cards, folderId, commander, roleDetails,
+        edhrecByName: ed?.status === "ready" ? new Map((ed.data.cards || []).map((c) => [edhrecNameKey(c.name), c])) : null,
       };
-      const pane = (k, html) => `<div class="da2-pane" id="da2-pane-${k}" role="tabpanel" data-pane="${k}" ${k === tab ? "" : "hidden"}>${html}</div>`;
-
-      dA.innerHTML = `
-        <div class="da2-actions">
-          <span class="da2-summary-l">Analysis</span>
-          <div class="da2-bracket" id="da2-bracket" title="Estimating bracket…">${bracketDialHtml(null)}</div>
-          <div class="da2-actions-btns">
-            <div class="da2-add">
-              <button class="da2-add-btn" id="da2-add-btn" type="button" aria-haspopup="menu" aria-expanded="false">${icon("plus")}<span>Add cards</span>${icon("chevron-down")}</button>
-              <div class="da2-add-menu" id="da2-add-menu" role="menu" hidden>
-                <button type="button" role="menuitem" data-add="autofill">${ICON_WAND}<span><b>Autofill to 100</b><small>Fill every open slot from EDHREC, within a budget</small></span></button>
-                <button type="button" role="menuitem" data-add="staples">${ICON_LIST_PLUS}<span><b>Add staples</b><small>Rocks, duals and the commander's most-played cards</small></span></button>
-                ${commander ? `<button type="button" role="menuitem" data-add="edhrec">${icon("sparkles")}<span><b>Browse EDHREC ideas</b><small>Top cards for ${esc(commander.name)} you don't have yet</small></span></button>` : ""}
-                <button type="button" role="menuitem" data-add="role">${icon("search")}<span><b>Find cards for a role</b><small>Ramp, draw, removal, lands</small></span></button>
-              </div>
-            </div>
-            <button class="da-review-btn" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Reviewing…" : (cached ? "Redo AI review" : "AI review")}</span></button>
-          </div>
-        </div>
-        <div class="da2-body">
-        <div class="da2-tabs" role="tablist" aria-label="Deck analysis">${DA_TABS.map(tabBtn).join("")}</div>
-        ${pane("health", `
-          ${s.total > 100 ? `<section class="da2-card" id="da2-trim"></section>` : ""}
-          <div class="da2-vsub" id="da2-subnote" ${subnoteText ? "" : "hidden"}>${subnoteText}</div>
-          ${daProfileLineHtml(folderId)}
-          ${deckIdentityHtml(identityTags, Boolean(cached))}
-          <div class="da2-card da2-overview-card">
-            <div class="da2-chips-card" id="da2-chips-card">${chipsCardHtml(grade.items)}</div>
+      gapCtx = { deck, folderId, commander, colors, gaps, trim: trimCtx };
+      const pane = (k, html) => `<div class="da2-pane" id="da2-pane-${k}" role="tabpanel" aria-labelledby="da2-tab-${k}" data-pane="${k}" hidden>${html}</div>`;
+      const basics = basicsSuggestionHtml(cards, folderId, sources, profile.landTarget[0], s.lands);
+      keepPanelPlace(() => { dA.innerHTML = `
+        <div class="gc-row" role="group" aria-label="What to fix">${gapChipsHtml(gaps, grade.items)}</div>
+        <section class="gc-tray" id="gc-tray" aria-live="polite" hidden></section>
+        <section class="gc-tray gc-details" id="gc-details" aria-label="Details" hidden>
+          <div class="da2-tabs" role="tablist" aria-label="Details">${DA_TABS.map(([k, label]) => `<button type="button" class="da2-tab" role="tab" id="da2-tab-${k}" data-da-tab="${k}" aria-controls="da2-pane-${k}">${label}</button>`).join("")}</div>
+          ${pane("targets", `
+            <div id="da2-targets">${targetsHtml(grade.items)}</div>
             <div class="da2-role-detail" id="da2-role-detail" hidden></div>
-            <div class="da2-wc">
-              ${planLineHtml(plan)}
-              <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
-              <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>
-            </div>
-          </div>
-          <div class="da2-card">${typeGuideHtml(s.typeCounts, typeTargetsFor(identityLensKeys(identityTags)))}</div>
-          <div class="da2-card" id="da2-ai-card">
-            <div class="da-h">AI review</div>
-            <div class="da2-vhead" id="da2-verdict" ${cached ? "" : "hidden"}>${esc(verdict)}</div>
-            <div class="da2-fix-wrap" id="da2-fix-wrap">${reviewing ? `<div class="da2-fix"><span class="da2-chip muted">Reviewing ${cards.length} cards…</span></div>` : (cached ? fixRowsHtml(cached) : `<div class="da2-vsub">Run an AI review for swaps with reasons and a full read of the deck.</div>`)}</div>
-          </div>
-          <section class="da2-card" id="da2-edhrec" hidden></section>`)}
-        ${pane("mana", `
-          <div class="mana-grid">
-            <div class="mana-col">
-              <div class="da2-card da2-mana-card"><div id="da2-curve-wrap">${deckCurveBlockHtml(daCurveCtx)}</div></div>
-              ${(() => { const b = basicsSuggestionHtml(cards, folderId, sources, profile.landTarget[0], s.lands); return b ? `<div class="da2-card">${b}</div>` : ""; })()}
-            </div>
-            <div class="mana-col">
-              <div class="da2-card"><div class="da-h">Colours</div>${colorsTableHtml(sources, cb.balance)}</div>
-              <div class="da2-card mana-swaps"><div id="da2-land-swaps"></div></div>
-            </div>
-          </div>`)}
-        ${pane("playtest", `
-          <section class="da2-card gf-entry"><div><div class="da-h">Goldfish</div><p>Play the deck turn by turn against an empty table: mulligan, lands, spells, attacks, and the turn it would win. Or run 500 games.</p></div><button class="gf-open-btn" type="button" id="gf-open-btn">Goldfish this deck</button></section>
-          <section class="da2-card" id="da2-opening-hand" hidden></section>
-          <section class="da2-card" id="da2-sim"></section>`)}
-        </div>`;
-      dA.style.display = analysisOpen ? "block" : "none";
-      dA.classList.remove("collapsed");
-      wireDeckTabs();
-      wireAddCardsMenu(deck, commander);
+            ${daProfileLineHtml(folderId)}`)}
+          ${pane("mana", `
+            <div class="mana-grid">
+              <div class="mana-col">
+                <div class="da2-mana-card" id="da2-curve-wrap">${deckCurveBlockHtml(daCurveCtx)}</div>
+                ${basics}
+              </div>
+              <div class="mana-col">
+                <div><div class="da-h">Colours</div>${colorsTableHtml(sources, cb.balance)}</div>
+                <div class="mana-swaps" id="da2-land-swaps"></div>
+              </div>
+            </div>`)}
+          ${pane("plan", `
+            ${planLineHtml(plan)}
+            <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
+            <div class="da2-wc-line" id="da2-bracket">Working out the bracket…</div>
+            <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>`)}
+          ${pane("goldfish", `
+            <section class="gf-entry"><p>Play the deck turn by turn against an empty table, or run 500 games.</p><button class="gf-open-btn" type="button" id="gf-open-btn">Goldfish this deck</button></section>
+            <section id="da2-opening-hand" hidden></section>
+            <section id="da2-sim"></section>`)}
+          ${pane("ai", aiReviewHtml({ cached, reviewing, stale: staleReview, count: cards.length, identityTags }))}
+        </section>`; syncDeckPanel(); });
+      showDeckPanel();
       $("#gf-open-btn")?.addEventListener("click", () => { if (deck) openGoldfish(deck); });
       const fixWrapEl = $("#da2-fix-wrap");
       fixWrapEl?.addEventListener("click", (e) => {
@@ -637,8 +590,7 @@
         if (chip) { e.preventDefault(); openCardByName(chip.dataset.card); }
       });
       $("#da-review-btn").addEventListener("click", () => reviewDeckWithAI(cards, folderId, commander, wincons));
-      if (cached && !reviewing) renderAiExtras(cached); // reviewing already painted its own pending fix-wrap above
-      wireDeckAnalysisChips();
+      wireTargetRows();
       wireDeckProfileLine(deck, cards, folderId);
       enhanceBracket(cards, folderId);
       if (commander) enhanceCombos(commander.name, folderId);
@@ -653,78 +605,15 @@
         renderOpeningHandSection(library, odds, commander, { projected: N > 99 });
         renderSimSection(library, roleDetails, commander, colors);
         renderLandSwaps(folderId, cards, colors, cb.lands, cb.balance);
-        if (s.total > 100) {
-          const ed = commander ? edhrecCache.get(commanderSlug(commander.name)) : null;
-          const edhrecByName = ed && ed.status === "ready" ? new Map((ed.data.cards || []).map((c) => [edhrecNameKey(c.name), c])) : null;
-          const typeTargets = typeTargetsFor(identityLensKeys(identityTags));
-          const spellsHave = (s.typeCounts.instant || 0) + (s.typeCounts.sorcery || 0);
-          const rows = [
-            { key: "lands", label: "Lands", have: s.lands, lo: profile.landTarget[0], hi: profile.landTarget[1] },
-            ...ROLE_KEYS.map((k) => ({ key: k, label: AI_LABEL[k] || k, have: counts[k] || 0, lo: profile.roleTargets[k][0], hi: profile.roleTargets[k][1] })),
-            ...TYPE_GUIDE_ROWS.map(([k, label]) => ({ key: k, label, have: k === "spells" ? spellsHave : (s.typeCounts[k] || 0), lo: typeTargets[k][0], hi: typeTargets[k][1] })),
-          ];
-          trimCtx = { budget: trimBudget(rows, s.total), cards, folderId, commander, roleDetails, edhrecByName };
-          renderTrimPanel();
-        }
-        renderEdhrecSection(deck, commander, folderId);
       }
     }
 
-    var analysisOpen = (() => { try { return localStorage.getItem("deck_analysis_open") === "true"; } catch { return false; } })();
-    function setDeckAnalysisOpen(open) {
-      analysisOpen = open;
-      lsSet("deck_analysis_open", String(open));
-      if (dA.innerHTML) dA.style.display = open ? "block" : "none";
-      const btn = document.querySelector(".dh-analysis:not(.dp-autofill)");
-      if (btn) { btn.setAttribute("aria-expanded", String(open)); btn.textContent = open ? "Hide analysis" : "Analysis"; }
-      if (open) requestAnimationFrame(() => dA.scrollIntoView({ behavior: "smooth", block: "start" }));
-    }
-    // Open the analysis on a tab and bring a section into view below the sticky bars.
-    function showDeckAnalysisSection(tab, target) {
-      setDeckAnalysisOpen(true);
-      dA.querySelector(`[data-da-tab="${tab}"]`)?.click();
-      requestAnimationFrame(() => {
-        const el = (target && $(target)) || dA;
-        const covered = ($("header")?.offsetHeight || 0) + ($("#deck-progress")?.offsetHeight || 0) + 20;
-        window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - covered, behavior: "smooth" });
-      });
-    }
-    // "Add cards" collects every way of adding: Autofill, staples, EDHREC ideas, a role search.
-    function wireAddCardsMenu(deck, commander) {
-      const btn = $("#da2-add-btn"), menu = $("#da2-add-menu");
-      if (!btn || !menu) return;
-      const close = () => { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); };
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const open = menu.hidden;
-        menu.hidden = !open;
-        btn.setAttribute("aria-expanded", String(open));
-        if (open) menu.querySelector("button")?.focus();
-      });
-      menu.addEventListener("keydown", (e) => {
-        const items = [...menu.querySelectorAll("button")];
-        const i = items.indexOf(document.activeElement);
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus(); }
-        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); btn.focus(); }
-      });
-      document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target)) close(); });
-      menu.addEventListener("click", (e) => {
-        const item = e.target.closest("[data-add]");
-        if (!item || !deck) return;
-        close();
-        const act = item.dataset.add;
-        if (act === "autofill") openAutofill(deck, commander);
-        else if (act === "staples") addStaplesToDeck(deck, commander);
-        else if (act === "edhrec") showDeckAnalysisSection("health", "#da2-edhrec");
-        else if (act === "role" && lastDeckPath) {
-          pathSel = lastDeckPath.steps.findIndex((x) => x.key === "roles");
-          dpTodoAll = true;
-          const el = $("#deck-progress");
-          el.querySelector(".dp-path").outerHTML = deckPathHtml(lastDeckPath).replace(/^\s+/, "");
-          wireDeckPath(el);
-          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        }
-      });
+    // The only place the AI review lives: one button, then everything it returned.
+    function aiReviewHtml({ cached, reviewing, stale, count, identityTags }) {
+      return `${cached?.verdict ? `<div class="da2-vhead" id="da2-verdict">${esc(cached.verdict)}</div>` : ""}
+        ${deckIdentityHtml(identityTags, Boolean(cached))}
+        <div class="da2-fix-wrap" id="da2-fix-wrap">${reviewing ? `<div class="da2-vsub" role="status">Reading ${count} cards…</div>` : cached ? fixRowsHtml(cached) : `<div class="da2-vsub">A written read of the whole deck, with swaps and the reason for each.</div>`}</div>
+        <div class="gc-go"><button type="button" class="da-review-btn" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Reviewing…" : cached ? "Run again" : "Run AI review"}</span></button>${stale && !reviewing ? `<span class="gc-note">The deck has changed since this review.</span>` : ""}</div>`;
     }
 
     // `daReviewInFlight` guards this against a second paid request while one is already
@@ -779,7 +668,7 @@
         if (btn) {
           btn.disabled = false;
           const l = btn.querySelector(".da-review-label");
-          if (l) l.textContent = deckReviewCache[folderId] ? "Redo AI review" : "AI review";
+          if (l) l.textContent = deckReviewCache[folderId] ? "Run again" : "Run AI review";
         }
         if (fixWrap) fixWrap.innerHTML = `<div class="da2-fix"><span class="da2-chip trim">${esc(err.message || "Analysis failed")}</span></div>`;
       } else {

@@ -728,8 +728,6 @@
         }
       }
     }
-    let trimOpenKey = null; // trim-planner category whose cut list is open
-    let trimShowAll = false;
     let trimCtx = null;
 
     // Mana-curve block of the deck analysis. Depends on the on-screen selection (deckCurveView),
@@ -915,6 +913,7 @@
       hideCardPreview();
       syncDeckViewSwitch();
       if (!isRealDeck) deckSection = "deck";
+      showDeckPanel();
       // A mode switch alone doesn't rebuild the header, so keep its buttons in step here.
       document.querySelectorAll(".dh-modes [data-section]").forEach((b) => { const on = b.dataset.section === deckSection; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; });
       const cutting = isRealDeck && deckSection === "cut";

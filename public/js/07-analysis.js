@@ -507,7 +507,7 @@
     // No DOM, no dependency on anything outside this block — evaluated in isolation by
     // scripts/check-analysis-ui.mjs. Two groups: role-source mapping (getOracleText through
     // isWincon), consumed by detectRoleDetails/detectWinCons; and grade-item formatting
-    // (severityRank through chipGroups), consumed by the summary sentence and chip rows.
+    // (fmtGapNum through rankAdds), consumed by the gap chips and Details.
     // @testable analysis-helpers begin
     function getOracleText(card) {
       if (card.oracle_text) return card.oracle_text;
@@ -556,41 +556,65 @@
     function isWincon(profile) {
       return Boolean(profile && Array.isArray(profile.mechanics) && profile.mechanics.includes("wincon"));
     }
-    function severityRank(sev) { return sev === "critical" ? 0 : (sev === "major" ? 1 : 2); }
-    function sortWorstFirst(items) {
-      return [...items].sort((a, b) => a.score - b.score || severityRank(a.severity) - severityRank(b.severity));
-    }
     function fmtGapNum(n) { return Number.isInteger(n) ? String(n) : Number(n).toFixed(1); }
-    // One sentence naming the worst gaps, e.g. "In progress — 12 cards to go. Biggest gaps:
-    // Lands 30/36, Ramp 5/8, Interaction 3/8." Replaced by the AI verdict once cached.
-    function gapSummary(items, { total, maxGaps = 3 } = {}) {
-      const failing = sortWorstFirst(items.filter((it) => !it.pass));
-      const inProgress = typeof total === "number" && total < 90;
-      const prefix = inProgress ? `In progress — ${100 - total} cards to go. ` : "";
-      if (!failing.length) return `${prefix}On target across the board.`;
-      const bits = failing.slice(0, maxGaps).map((it) => `${it.label} ${it.valueLabel}/${fmtGapNum(it.status === "high" ? it.hi : it.lo)}`);
-      return `${prefix}Biggest gaps: ${bits.join(", ")}.`;
-    }
-    // Splits grade items into "needs attention" (failing, worst first) and "on target"
-    // (passing) chips. The five per-color source items collapse into a single chip in
-    // each group, since five near-identical "1/5 Short" rows was the redundancy to cut.
-    function chipGroups(items) {
-      const isColorKey = (key) => typeof key === "string" && key.startsWith("source-");
-      const colorItems = items.filter((it) => isColorKey(it.key));
-      const otherItems = items.filter((it) => !isColorKey(it.key));
-      const withText = (it) => ({
-        ...it,
-        text: it.pass ? `${it.label} ${it.valueLabel}` : `${it.label} ${it.valueLabel}/${fmtGapNum(it.status === "high" ? it.hi : it.lo)}`,
+    // ── Gap chips: what's off target, in the order to fix it ────────────
+    // One entry per check that a card swap can fix. `add` / `cut` is the one-line reason shown
+    // in the open chip; a check without one of them never asks for that direction.
+    const GAP_COPY = {
+      lands: { label: "Lands", one: "land", many: "lands", add: "Too few lands and you'll miss land drops.", cut: "More lands than this deck needs." },
+      ramp: { label: "Ramp", one: "ramp card", many: "ramp cards", add: "Gets your bigger cards out sooner.", cut: "More ramp than you need. Late in the game it does very little." },
+      draw: { label: "Card draw", one: "draw card", many: "draw cards", add: "Without enough draw you run out of cards mid-game.", cut: "More card draw than you need." },
+      removal: { label: "Removal", one: "removal spell", many: "removal spells", add: "Ways to deal with one problem card.", cut: "More removal than you need, at the cost of your own plan." },
+      wipes: { label: "Board wipes", one: "board wipe", many: "board wipes", add: "Resets the table when you're losing the board.", cut: "More board wipes than you need." },
+      tutors: { label: "Tutors", one: "tutor", many: "tutors", add: "Finds the card you need.", cut: "More tutors than you need." },
+      interaction: { label: "Instant answers", one: "instant answer", many: "instant answers", add: "Cheap answers on other players' turns.", cut: "More instant answers than you need." },
+      graveyardHate: { label: "Graveyard hate", one: "graveyard hate card", many: "graveyard hate cards", add: "Keeps graveyard decks honest.", cut: "More graveyard hate than you need." },
+      protection: { label: "Protection", one: "protection card", many: "protection cards", add: "Keeps your commander and best cards alive.", cut: "More protection than you need." },
+      cheap: { label: "Cheap plays", one: "cheap play", many: "cheap plays", add: "Something to do on your first turns, for 2 mana or less." },
+      expensive: { label: "Expensive cards", one: "expensive card", many: "expensive cards", cut: "Cards at 6 mana or more get stuck in your hand early on." },
+    };
+    const COLOUR_WORD = { W: "white", U: "blue", B: "black", R: "red", G: "green" };
+    // The to-do chips for a deck: { key, kind: "cut" | "add" | "mana", n, want, label, title, why }.
+    // Over 100, the cut comes first and "too many of X" isn't its own chip: it's why those cards
+    // are the ones to cut. Then the shortfalls, furthest from target first.
+    function deckGaps(items, total) {
+      const over = total - 100, adds = [], cuts = [], colours = [];
+      items.forEach((it) => {
+        if (it.pass) return;
+        if (String(it.key).startsWith("source-")) { colours.push(it.key.slice(7)); return; }
+        const copy = GAP_COPY[it.key];
+        if (!copy) return;
+        const low = it.status === "low";
+        const n = Math.ceil(low ? it.lo - it.value : it.value - it.hi);
+        const what = n === 1 ? copy.one : copy.many;
+        if (low && copy.add) adds.push({ key: it.key, kind: "add", n, want: it.lo, label: copy.label, title: `Add ${n} ${what}`, why: copy.add, gap: n / it.lo });
+        else if (!low && copy.cut && over === 0) cuts.push({ key: it.key, kind: "cut", n, want: it.hi, label: copy.label, title: `Cut ${n} ${what}`, why: copy.cut });
       });
-      const attention = sortWorstFirst(otherItems.filter((it) => !it.pass)).map(withText);
-      const onTarget = otherItems.filter((it) => it.pass).map(withText);
-      if (colorItems.length) {
-        const order = ["W", "U", "B", "R", "G"];
-        const shortColors = order.filter((c) => colorItems.some((it) => it.key === `source-${c}` && !it.pass));
-        if (shortColors.length) attention.push({ key: "colors", label: "Colors", pass: false, text: `Colors short: ${shortColors.join(" ")}` });
-        else onTarget.push({ key: "colors", label: "Colors", pass: true, text: "Colors OK" });
-      }
-      return { attention, onTarget };
+      const out = [];
+      if (over > 0) out.push({ key: "cut", kind: "cut", n: over, want: 100, label: "Too many cards", title: `Cut ${over} card${over === 1 ? "" : "s"}`, why: "" });
+      out.push(...adds.sort((a, b) => b.gap - a.gap), ...cuts);
+      if (colours.length) out.push({ key: "colours", kind: "mana", n: 0, label: colours.length > 2 ? `Short on ${colours.length} colours` : `Short on ${colours.map((c) => COLOUR_WORD[c]).join(" and ")} mana` });
+      if (over < 0) out.push({ key: "fill", kind: "add", n: -over, want: 100, label: "Cards to go", title: `Add ${-over} more card${over === -1 ? "" : "s"}`, why: "The cards this commander's decks play most that you don't have in yet." });
+      return out;
+    }
+    // { ok, all }: the per-colour mana checks count as one, as they do in the chips.
+    function targetCount(items) {
+      const isColour = (it) => String(it.key).startsWith("source-");
+      const rest = items.filter((it) => !isColour(it)), colours = items.filter(isColour);
+      return { ok: rest.filter((it) => it.pass).length + (colours.length && colours.every((it) => it.pass) ? 1 : 0), all: rest.length + (colours.length ? 1 : 0) };
+    }
+    function targetRange(lo, hi) {
+      if (hi == null) return `${fmtGapNum(lo)}+`;
+      if (!lo) return `up to ${fmtGapNum(hi)}`;
+      return lo === hi ? fmtGapNum(lo) : `${fmtGapNum(lo)}–${fmtGapNum(hi)}`;
+    }
+    // How many pictures an open chip shows: a couple more than it asks for, so there's a choice.
+    function gapTileCount(gap) { return gap.kind === "cut" ? Math.max(gap.n + 2, 6) : Math.min(12, Math.max(gap.n + 2, 4)); }
+    // Suggested adds, best first: cards you own, then by how often this commander's decks play
+    // them. Without EDHREC numbers (a plain search) the incoming order, popularity, is kept.
+    function rankAdds(list) {
+      const score = (x) => (x.e ? (x.e.inclusion || 0) * 100 + (x.e.synergy || 0) * 40 : -1);
+      return list.map((x, i) => ({ x, i })).sort((a, b) => Number(b.x.owned) - Number(a.x.owned) || score(b.x) - score(a.x) || a.i - b.i).map(({ x }) => x);
     }
 
     // ── Game plan, win conditions and curve shape ───────────────────────
@@ -1186,22 +1210,6 @@
     function edhrecNameKey(name) {
       return String(name || "").split(" // ")[0].trim().toLowerCase();
     }
-    // EDHREC cards the collection owns and that aren't already in the deck, sorted by
-    // synergy desc then inclusion desc. `ownedByName` maps a normalized name to the owned
-    // card object (used for the thumb/save/detail actions); `deckNames` is the set of
-    // normalized names already in the deck (main + Maybeboard).
-    // Local to this block (mirrors the outer isBasicLand) — basics are always in every
-    // Commander deck's card pool, so EDHREC's "you already own this" is never a useful pick.
-    function edhrecIsBasicLand(card) {
-      const tl = (card && card.type_line) || "";
-      return tl.includes("Basic") && tl.includes("Land");
-    }
-    function edhrecPicks(edhrecCards, ownedByName, deckNames) {
-      return (edhrecCards || [])
-        .map((c) => ({ ...c, card: ownedByName.get(edhrecNameKey(c.name)) }))
-        .filter((c) => c.card && !edhrecIsBasicLand(c.card) && !deckNames.has(edhrecNameKey(c.name)))
-        .sort((a, b) => b.synergy - a.synergy || b.inclusion - a.inclusion);
-    }
     // Escapes a string for safe interpolation inside a double-quoted HTML attribute (e.g.
     // title="..."). esc() (the DOM textContent→innerHTML round-trip used for element text)
     // escapes &, <, > but not quotes — fine for text nodes, not for an attribute value: AI-
@@ -1217,13 +1225,6 @@
     }
     // @testable analysis-helpers end
 
-    function bracketDialHtml(bracket) {
-      const segs = [1, 2, 3, 4, 5].map((i) => `<span class="seg ${bracket && i <= bracket ? "on" : ""}"></span>`).join("");
-      return `<span class="segs">${segs}</span><span class="lbl">${bracket ? `Bracket ${bracket} · ${BRACKET_NAMES[bracket]}` : "Bracket …"}</span>`;
-    }
-    function collapseChevronHtml() {
-      return icon("chevron-up");
-    }
     function compactNote(note, max = 96) {
       const clean = String(note || "").replace(/\s+/g, " ").trim();
       if (clean.length <= max) return clean;
@@ -1242,16 +1243,6 @@
           return { ...item, note: `${compactNote(note || item.note, 78)}${confidence}` };
         }),
       };
-    }
-    function updateGradeUi(grade) {
-      const g = $("#da2-grade");
-      if (g) {
-        g.textContent = `Grade ${grade.letter}`;
-        g.className = `da2-grade-l ${gradeTone(grade.letter)}`;
-        g.title = `${grade.score}% weighted health score · ${grade.passed}/${grade.total} checks on target`;
-      }
-      const pg = $("#deck-progress-grade");
-      if (pg) { pg.textContent = grade.letter; pg.className = `dp-grade ${gradeTone(grade.letter)}`; }
     }
 
     // Game Changers list (for the bracket) — fetched once, cached.
@@ -1407,11 +1398,10 @@
       const { bracket, fast } = estimateBracket({ gcNames: hits, extraTurns: turns.length, massLandDenial: mld });
       deckBracket[folderId] = bracket; // sent with the AI review as power-level context
       const hb = $("#dh-bracket"); if (hb) { hb.textContent = `Bracket ${bracket}`; hb.hidden = false; }
-      el.innerHTML = bracketDialHtml(bracket);
       const why = [`${hits.length} Game Changer${hits.length === 1 ? "" : "s"}${fast ? ` (${fast} fast mana)` : ""}`, turns.length ? `${turns.length} extra-turn card${turns.length === 1 ? "" : "s"}` : "", mld ? "mass land denial" : ""].filter(Boolean).join(", ");
       const note = `At least Bracket ${bracket} (${BRACKET_NAMES[bracket]}): ${why}.${bracket < 4 ? " Two-card combos aren't checked; they make it Bracket 4 or higher." : ""}`;
-      el.title = note + (hits.length ? `\n${hits.join(", ")}` : "");
-      el.onclick = () => showToast(note); // phones have no hover
+      el.textContent = note;
+      el.title = hits.join(", ");
     }
     const comboCountCache = {}; // commander (lowercased front-face) -> { n, hasMore }
     async function enhanceCombos(commanderName, folderId) {
@@ -1502,44 +1492,6 @@
       if (card) showDetail(card);
     }
 
-    // The two chip rows (Needs attention / On target) built from computeGrade(...).items.
-    // Role chips (ROLE_KEYS) are buttons that toggle the shared #da2-role-detail panel;
-    // every other chip (lands, curve, the merged colors chip) is inert text.
-    function chipsCardHtml(items) {
-      const { attention, onTarget } = chipGroups(items);
-      const chipHtml = (c) => {
-        const cls = `da2-chip ${c.pass ? "ok" : "bad"}`;
-        const title = c.note ? ` title="${escAttr(c.note)}"` : ""; // carries the AI role note (applyAiGradeContext), when there is one
-        if (ROLE_KEYS.includes(c.key)) return `<button class="${cls}" type="button" data-role-key="${c.key}" aria-expanded="false" aria-controls="da2-role-detail"${title}>${esc(c.text)}</button>`;
-        return `<span class="${cls}"${title}>${esc(c.text)}</span>`;
-      };
-      // A plain-language to-do per failing check ("Add 3 board wipes", "Cut ~8 ramp").
-      const todo = (c) => {
-        const num = typeof c.value === "number" && (c.lo != null || c.hi != null);
-        const fmt = (n) => fmtScoreNum(Math.round(n * 10) / 10);
-        const what = String(c.label || "").toLowerCase();
-        const text = !num ? c.text
-          : c.status === "low" ? `Add ${fmt(c.lo - c.value)} ${what}`
-          : c.status === "high" ? (c.key === "avgMv" || /average/i.test(c.label || "") ? `Lower the ${what}` : `Cut ~${fmt(c.value - c.hi)} ${what}`) : c.text;
-        const ctx = num ? `${c.valueLabel} / ${c.target}` : "";
-        const tone = c.severity === "critical" ? "bad" : "warn";
-        const title = c.note ? ` title="${escAttr(c.note)}"` : "";
-        const inner = `<span class="ov-dot ${tone}"></span><span class="ov-text">${esc(text)}</span>${ctx ? `<span class="ov-ctx">${esc(ctx)}</span>` : ""}`;
-        return ROLE_KEYS.includes(c.key)
-          ? `<button class="da2-chip ov-item" type="button" data-role-key="${c.key}" aria-expanded="false" aria-controls="da2-role-detail"${title}>${inner}</button>`
-          : `<div class="ov-item"${title}>${inner}</div>`;
-      };
-      const fine = (c) => ROLE_KEYS.includes(c.key)
-        ? `<button class="da2-chip ov-fine" type="button" data-role-key="${c.key}" aria-expanded="false" aria-controls="da2-role-detail">${esc(c.text)}</button>`
-        : `<span class="ov-fine">${esc(c.text)}</span>`;
-      return `
-        <div class="ov-todo">
-          <div class="ov-col"><div class="da-h">To do</div>
-            ${attention.length ? attention.map(todo).join("") : `<div class="da2-vsub">Nothing to fix. Every check is on target.</div>`}</div>
-          <div class="ov-col"><div class="da-h">Looking good</div>
-            <div class="ov-fines">${onTarget.length ? onTarget.map(fine).join("") : `<span class="da2-vsub">Nothing yet</span>`}</div></div>
-        </div>`;
-    }
     // Content of the shared role-detail panel opened by a role chip: its evidence cards
     // (heuristic or AI-refined — daCtx.roleDetails always carries the heuristic evidence),
     // the setup-dependent legend once, and — for Draw only — the card-flow split.
@@ -1556,44 +1508,28 @@
         <div class="da2-role-cards">${cards || `<span class="da2-chip muted">No matches yet</span>`}${remaining > 0 ? `<span class="da2-chip muted">+${remaining} more</span>` : ""}</div>
         ${conditional ? `<div class="da2-role-key">Dashed cards are temporary, setup-dependent, or board-state dependent.</div>` : ""}`;
     }
-    // Wires the chip-row role buttons to the shared detail panel: click toggles it open
-    // for that role (closing it if it's already showing that role), and card chips inside
-    // the panel open the card focus, same as the Add/Trim chips. Also re-opens the panel
-    // (see daOpenRole) if an incidental re-render (profiles/EDHREC loading, grade
-    // recompute) just replaced a panel that had it open.
-    function wireDeckAnalysisChips() {
-      const card = $("#da2-chips-card");
-      const detail = $("#da2-role-detail");
-      const openRole = (key, btn) => {
-        if (!detail) return;
+    // Role lines in Details → Targets open the cards behind their count (one at a time), and
+    // those cards open the card focus. daOpenRole keeps the list open across re-renders.
+    function wireTargetRows() {
+      const list = $("#da2-targets"), detail = $("#da2-role-detail");
+      if (!list || !detail) return;
+      const show = (key) => {
         daOpenRole = key;
-        detail.innerHTML = roleDetailHtml(key);
-        detail.hidden = false;
-        detail.dataset.roleKey = key;
-        if (btn) btn.setAttribute("aria-expanded", "true");
+        list.querySelectorAll("[data-role-key]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.roleKey === key)));
+        detail.hidden = !key;
+        detail.innerHTML = key ? roleDetailHtml(key) : "";
       };
-      card?.querySelectorAll(".da2-chip[data-role-key]").forEach((btn) => btn.addEventListener("click", () => {
-        const key = btn.dataset.roleKey;
-        const wasOpen = Boolean(detail && !detail.hidden && detail.dataset.roleKey === key);
-        card.querySelectorAll(".da2-chip[data-role-key]").forEach((b) => b.setAttribute("aria-expanded", "false"));
-        if (!detail) return;
-        if (wasOpen) { detail.hidden = true; detail.innerHTML = ""; delete detail.dataset.roleKey; daOpenRole = null; return; }
-        openRole(key, btn);
-      }));
-      detail?.addEventListener("click", (e) => {
+      list.querySelectorAll("[data-role-key]").forEach((b) => b.addEventListener("click", () => show(daOpenRole === b.dataset.roleKey ? null : b.dataset.roleKey)));
+      detail.addEventListener("click", (e) => {
         const chip = e.target.closest(".da2-card-chip");
         if (chip) { e.stopPropagation(); openCardByName(chip.dataset.card); }
       });
-      detail?.addEventListener("keydown", (e) => {
+      detail.addEventListener("keydown", (e) => {
         if (e.key !== "Enter" && e.key !== " ") return;
         const chip = e.target.closest(".da2-card-chip");
         if (chip) { e.preventDefault(); openCardByName(chip.dataset.card); }
       });
-      if (daOpenRole) {
-        const btn = card?.querySelector(`.da2-chip[data-role-key="${daOpenRole}"]`);
-        if (btn) openRole(daOpenRole, btn);
-        else daOpenRole = null; // that role no longer has a chip — nothing to reopen
-      }
+      if (daOpenRole) show(daOpenRole);
     }
     // Per deck color: "W 1/5", shortfalls in the existing warning color.
     function colorsLineHtml(sources) {
@@ -1653,89 +1589,10 @@
         return { ...x, score: x.score + s.length * 14 - o.length * 8, why };
       }).sort((a, b) => a.score - b.score);
     }
-    function trimPanelHtml(budget, ctx) {
-      const pinnedCount = ctx.cards.filter((c) => isPinned(ctx.folderId, c.id)).length;
-      const rows = budget.rows.map((r) => {
-        const range = r.hi != null ? `${r.lo}–${r.hi}` : `${r.lo}+`;
-        const act = r.action === "cut" ? `cut ~${r.n}` : r.action === "add" ? `add ${r.n}` : "on target";
-        const open = trimOpenKey === r.key;
-        return `<button type="button" class="da2-trim-row ${r.action}${open ? " open" : ""}" data-trim-key="${r.key}" aria-expanded="${open}">
-          <span class="da2-trim-label">${esc(r.label)}</span><span class="da2-trim-have">${r.have}</span><span class="da2-trim-range">${range}</span><span class="da2-trim-act">${act}</span></button>`;
-      }).join("");
-      let list = "";
-      let suggested = "";
-      if (!trimOpenKey && budget.toCut > 0) {
-        const sug = trimSuggested(budget, ctx);
-        const shown = sug.slice(0, trimShowAll ? Math.max(budget.toCut, 30) : budget.toCut);
-        trimSuggestedIds = sug.slice(0, budget.toCut).map((x) => x.card.id);
-        suggested = `<div class="da2-trim-list da2-trim-suggest">
-          <div class="da2-trim-list-head"><b>Suggested cuts</b> · the ${budget.toCut} weakest, protecting roles you're short on${ctx.edhrecByName ? "" : " (EDHREC data not loaded yet)"}
-            <button type="button" class="da2-cut-all" id="da2-cut-all">Cut these ${Math.min(budget.toCut, sug.length)}</button></div>
-          ${shown.map((x) => `<div class="da2-trim-cand">
-            <button type="button" class="da2-edhrec-thumb" data-open-card="${esc(x.card.id)}" title="Show ${escAttr(x.card.name)}"><img src="${getCardImage(x.card)}" alt="" loading="lazy" style="width:100%;border-radius:5px;display:block"></button>
-            <div class="da2-trim-meta"><div class="da2-edhrec-name">${esc(x.card.name)}</div><div class="da2-edhrec-stats">${esc(x.why)}</div></div>
-            <button type="button" class="da2-hand-btn" data-pin-card="${esc(x.card.id)}" title="Never suggest cutting this card">Keep</button>
-            <button type="button" class="da2-hand-btn da2-cut-btn" data-cut-card="${esc(x.card.id)}" title="Move to Candidates">Cut</button>
-          </div>`).join("")}
-          ${!trimShowAll && sug.length > shown.length ? `<button type="button" class="da2-hand-btn" id="da2-trim-more">Show more options</button>` : ""}
-        </div>
-        <div class="da2-vsub" style="margin-top:10px">Or pick a category to see its weakest cards:</div>`;
-      }
-      if (trimOpenKey) {
-        const cands = trimCandidates(trimOpenKey, ctx);
-        const shown = trimShowAll ? cands : cands.slice(0, 12);
-        const label = budget.rows.find((r) => r.key === trimOpenKey)?.label || "";
-        list = `<div class="da2-trim-list">
-          <div class="da2-trim-list-head"><b>${esc(label)}</b> — weakest first${ctx.edhrecByName ? "" : " (EDHREC data not loaded yet)"}</div>
-          ${shown.length ? shown.map((x) => `<div class="da2-trim-cand">
-            <button type="button" class="da2-edhrec-thumb" data-open-card="${esc(x.card.id)}" title="Show ${escAttr(x.card.name)}"><img src="${getCardImage(x.card)}" alt="" loading="lazy" style="width:100%;border-radius:5px;display:block"></button>
-            <div class="da2-trim-meta"><div class="da2-edhrec-name">${esc(x.card.name)}</div><div class="da2-edhrec-stats">${esc(x.why)}</div></div>
-            <button type="button" class="da2-hand-btn" data-pin-card="${esc(x.card.id)}" title="Never suggest cutting this card">Keep</button>
-            <button type="button" class="da2-hand-btn da2-cut-btn" data-cut-card="${esc(x.card.id)}" title="Move to Candidates">Cut</button>
-          </div>`).join("") : `<div class="da2-edhrec-stats">Nothing to cut here${pinnedCount ? " (pinned cards are hidden)" : ""}.</div>`}
-          ${!trimShowAll && cands.length > shown.length ? `<button type="button" class="da2-hand-btn" id="da2-trim-more">Show all ${cands.length}</button>` : ""}
-        </div>`;
-      }
-      return `<div class="da-h">Trimming to 100 · <span class="da2-trim-total">${budget.toCut} to cut</span></div>
-        <div class="da2-vsub">Targets are for the final deck. Categories overlap, so one cut can count twice. Cuts go to Candidates${pinnedCount ? ` · ${pinnedCount} kept` : ""}.</div>
-        ${suggested}<div class="da2-trim-grid">${rows}</div>${list}`;
-    }
-    let trimSuggestedIds = [];
-    function renderTrimPanel() {
-      const el = $("#da2-trim");
-      if (!el || !trimCtx) return;
-      el.innerHTML = trimPanelHtml(trimCtx.budget, trimCtx);
-      el.querySelectorAll("[data-trim-key]").forEach((b) => b.addEventListener("click", () => {
-        trimOpenKey = trimOpenKey === b.dataset.trimKey ? null : b.dataset.trimKey;
-        trimShowAll = false;
-        renderTrimPanel();
-      }));
-      $("#da2-trim-more")?.addEventListener("click", () => { trimShowAll = true; renderTrimPanel(); });
-      const byId = (id) => trimCtx.cards.find((c) => c.id === id);
-      el.querySelectorAll("[data-open-card]").forEach((b) => b.addEventListener("click", () => { const c = byId(b.dataset.openCard); if (c) showDetail(c); }));
-      el.querySelectorAll("[data-cut-card]").forEach((b) => b.addEventListener("click", () => { setMaybe(trimCtx.folderId, b.dataset.cutCard, true); renderSavedCards(); }));
-      el.querySelectorAll("[data-pin-card]").forEach((b) => b.addEventListener("click", () => { setPinned(trimCtx.folderId, b.dataset.pinCard, true); renderSavedCards(); }));
-      $("#da2-cut-all")?.addEventListener("click", () => {
-        const folderId = trimCtx.folderId, ids = trimSuggestedIds.slice();
-        ids.forEach((id) => setMaybe(folderId, id, true));
-        renderSavedCards();
-        showToast(`Moved ${ids.length} card${ids.length === 1 ? "" : "s"} to Candidates`, { actionLabel: "Undo", ms: 7000, onAction: () => { ids.forEach((id) => setMaybe(folderId, id, false)); renderSavedCards(); } });
-      });
-    }
     const TYPE_GUIDE_ROWS = [
       ["creature", "Creatures"], ["spells", "Instants + sorceries"], ["artifact", "Artifacts"],
       ["enchantment", "Enchantments"], ["planeswalker", "Planeswalkers"],
     ];
-    function typeGuideHtml(typeCounts, targets) {
-      const chips = TYPE_GUIDE_ROWS.map(([key, label]) => {
-        const n = key === "spells" ? (typeCounts.instant || 0) + (typeCounts.sorcery || 0) : (typeCounts[key] || 0);
-        const [lo, hi] = targets[key];
-        const tone = n < lo ? "low" : n > hi ? "high" : "ok";
-        const hint = tone === "ok" ? "In the typical range" : tone === "low" ? `${lo - n} below the typical range` : `${n - hi} above the typical range`;
-        return `<span class="da2-chip da2-type-chip ${tone === "ok" ? "ok" : "bad"}" title="${hint}">${label} ${n}<small>${lo}–${hi}</small></span>`;
-      }).join("");
-      return `<div class="da2-chip-row da2-types-row"><div class="da2-chip-row-label">Card types</div><div class="da2-chips">${chips}</div></div>`;
-    }
     const BASIC_NAMES = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
     // Suggested basics: split the deck's current basics (or, with none, the lands it's short
     // of its target) by colored-symbol share. Shows the current count where it differs.
@@ -1772,22 +1629,6 @@
     }
     function winConditionsLineHtml(wincons) {
       return wincons.length ? `Win conditions: ${wincons.slice(0, 8).map((w) => esc(w)).join(", ")}` : "Win conditions: none detected";
-    }
-
-    // Fill the AI-only parts: verdict, Add/Trim, and AI role-note annotations layered onto
-    // the canonical (profile/rule-based) grade. `data.counts` is never used here — role chip
-    // counts and the role-detail panel's cards always come from countsFromRoleDetails(daCtx's
-    // roleDetails), so what the chips say and what the detail panel lists never diverge.
-    function renderAiExtras(data) {
-      const v = $("#da2-verdict"); if (v && data.verdict) { v.textContent = data.verdict; v.hidden = false; }
-      if (daCtx) {
-        const grade = applyAiGradeContext(computeGrade(daCtx.counts, daCtx.sources, daCtx.stats, daCtx.profile, daCtx.gradeExtra), data);
-        updateGradeUi(grade);
-        const chipsCard = $("#da2-chips-card"); if (chipsCard) chipsCard.innerHTML = chipsCardHtml(grade.items);
-        const detail = $("#da2-role-detail"); if (detail) { detail.hidden = true; detail.innerHTML = ""; delete detail.dataset.roleKey; }
-      }
-      const wrap = $("#da2-fix-wrap");
-      if (wrap) wrap.innerHTML = fixRowsHtml(data);
     }
 
     // ═══ Opening hand ═══════════════════════════════════════════════
@@ -1876,8 +1717,6 @@
     // commander, so every one of them repaints once the shared fetch resolves — not just
     // whichever deck happened to start it.
     const edhrecCache = new Map();
-    let edhrecShowAll = false; // reset alongside handState when the deck signature changes
-
     function ensureEdhrecLoaded(commanderName, folderId) {
       const slug = commanderSlug(commanderName);
       const existing = edhrecCache.get(slug);
@@ -1911,78 +1750,8 @@
       return entry;
     }
 
-    function edhrecRowHtml(pick) {
-      const card = pick.card;
-      const isSaved = isCardSaved(card.id);
-      const synergyPct = Math.round((pick.synergy || 0) * 100);
-      const synergyLabel = synergyPct >= 0 ? `+${synergyPct}%` : `${synergyPct}%`; // a card can carry negative synergy on EDHREC
-      const inclusionPct = Math.round((pick.inclusion || 0) * 100);
-      return `
-        <div class="da2-edhrec-row" data-id="${card.id}">
-          <img class="da2-edhrec-thumb" src="${getCardImage(card)}" alt="${esc(card.name)}" loading="lazy">
-          <div class="da2-edhrec-meta">
-            <div class="da2-edhrec-name">${esc(card.name)}</div>
-            <div class="da2-edhrec-stats">${synergyLabel} synergy · in ${inclusionPct}% of decks · ${esc(pick.category)}</div>
-          </div>
-          <button class="icon-btn save-btn ${isSaved ? "saved" : ""}" data-id="${card.id}" title="${isSaved ? "Saved" : "Save"}" aria-label="${isSaved ? "Remove from saved" : "Save"}">${bookmarkIcon(isSaved)}</button>
-        </div>`;
-    }
 
-    function edhrecSectionHtml(picks, commander) {
-      const shown = edhrecShowAll ? picks : picks.slice(0, 12);
-      const hasMore = picks.length > 12;
-      const slug = commanderSlug(commander.name);
-      const body = picks.length
-        ? `<div class="da2-edhrec-list">${shown.map(edhrecRowHtml).join("")}</div>
-           ${hasMore ? `<button class="da2-hand-btn da2-edhrec-more" type="button" id="da2-edhrec-more">${edhrecShowAll ? "Show less" : `Show all ${picks.length}`}</button>` : ""}`
-        : `<div class="da2-vsub">None of EDHREC's picks for this commander are in your collection yet.</div>`;
-      return `
-        <div class="da-h">From your collection</div>
-        <div class="da2-vsub">EDHREC picks for ${esc(frontFaceName(commander.name))} you already own</div>
-        ${body}
-        <div class="da2-edhrec-foot">Data from <a href="https://edhrec.com/commanders/${esc(slug)}" target="_blank" rel="noopener">EDHREC</a></div>`;
-    }
 
-    function renderEdhrecSection(deck, commander, folderId) {
-      const section = $("#da2-edhrec");
-      if (!section) return;
-      if (!deck || !commander || !hasCollection()) { section.hidden = true; section.innerHTML = ""; return; }
-      const entry = ensureEdhrecLoaded(commander.name, folderId);
-      section.hidden = false;
-      if (entry.status === "loading") {
-        section.innerHTML = `<div class="da-h">From your collection</div><div class="da2-vsub">Loading EDHREC picks…</div>`;
-        return;
-      }
-      if (entry.status === "error") {
-        section.innerHTML = `<div class="da-h">From your collection</div><div class="da2-vsub">${esc(entry.error)} <button class="da2-chip muted cta" id="da2-edhrec-retry" type="button" style="margin-left:6px">Retry</button></div>`;
-        $("#da2-edhrec-retry").addEventListener("click", () => {
-          edhrecCache.delete(commanderSlug(commander.name));
-          renderEdhrecSection(deck, commander, folderId);
-        });
-        return;
-      }
-      const ownedByName = new Map();
-      (collectionIndex?.list || []).forEach((it) => {
-        const key = frontFaceName(it.card.name).toLowerCase();
-        if (!ownedByName.has(key)) ownedByName.set(key, it.card);
-      });
-      const deckNames = new Set(getFolderCards(folderId).map((c) => frontFaceName(c.name).toLowerCase()));
-      const picks = edhrecPicks(entry.data.cards, ownedByName, deckNames);
-      section.innerHTML = edhrecSectionHtml(picks, commander);
-      section.querySelectorAll(".da2-edhrec-row").forEach((row) => {
-        const pick = picks.find((p) => String(p.card.id) === row.dataset.id);
-        if (!pick) return;
-        const card = pick.card;
-        row.querySelector(".da2-edhrec-thumb").addEventListener("click", () => showDetail(card));
-        row.querySelector(".da2-edhrec-meta").addEventListener("click", () => showDetail(card));
-        row.querySelector(".save-btn").addEventListener("click", (e) => { e.stopPropagation(); openSavePopover(card, e.currentTarget); });
-        row.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCardContextMenu(card, e.clientX, e.clientY, { deckActions: false }); });
-      });
-      $("#da2-edhrec-more")?.addEventListener("click", () => {
-        edhrecShowAll = !edhrecShowAll;
-        renderEdhrecSection(deck, commander, folderId);
-      });
-    }
 
     // ═══ Colour balance + land swaps (Mana tab) ═══════════════════════
     const BASIC_OF = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
@@ -2562,18 +2331,267 @@
       if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-af-tg],[data-af-step]")) { e.preventDefault(); e.target.click(); }
     });
 
-    // ═══ Deck analysis tabs, sticky progress bar, staples, simulator ═════
-    const DA_TABS = [["health", "Health"], ["mana", "Mana"], ["playtest", "Playtest"]];
-    let daTab = (() => { try { const t = localStorage.getItem("deck_analysis_tab"); return t === "mana" || t === "playtest" ? t : "health"; } catch { return "health"; } })();
-    // Tabs only show/hide panes that are all rendered, so every existing wiring (AI
-    // review, EDHREC, trim planner, opening hand) keeps working regardless of the tab.
-    function wireDeckTabs() {
-      dA.querySelectorAll("[data-da-tab]").forEach((btn) => btn.addEventListener("click", () => {
-        daTab = btn.dataset.daTab;
-        try { lsSet("deck_analysis_tab", daTab); } catch {}
-        dA.querySelectorAll("[data-da-tab]").forEach((b) => { const on = b === btn; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
-        dA.querySelectorAll(".da2-pane").forEach((p) => { p.hidden = p.dataset.pane !== daTab; });
-      }));
+    // ═══ Gap chips, the open chip's cards, and Details ═══════════════════
+    // What's open, per deck. Full re-renders (profiles or EDHREC arriving, an edit) keep it.
+    let daDeckId = null;
+    let daOpenGap = null;   // key of the open chip
+    let daDetails = null;   // open Details tab, or null
+    let daPicks = new Map(); // gap key -> { ids: Set, touched } of ticked cards
+    let gapCtx = null;      // { deck, folderId, commander, colors, cards, gaps, trim }
+    const DA_TABS = [["targets", "Targets"], ["mana", "Mana"], ["plan", "Game plan"], ["goldfish", "Goldfish"], ["ai", "AI review"]];
+
+    function gapChipsHtml(gaps, items) {
+      const chip = (g) => `<button type="button" class="gc-chip" data-gap="${g.key}" aria-expanded="${g.kind === "mana" ? daDetails === "mana" : daOpenGap === g.key}" aria-controls="${g.kind === "mana" ? "gc-details" : "gc-tray"}">${esc(g.label)}${g.n ? ` <b>${g.kind === "cut" ? "−" : "+"}${g.n}</b>` : ""}</button>`;
+      const t = targetCount(items), all = t.ok === t.all;
+      return `${gaps.map(chip).join("")}
+        <button type="button" class="gc-chip gc-ok${all ? " all" : ""}" data-details="targets" aria-expanded="${daDetails === "targets"}" aria-controls="gc-details">${icon("check")}${all ? "Every target met" : `${t.ok} of ${t.all} on target`}</button>
+        <button type="button" class="gc-more" data-details="" aria-expanded="${Boolean(daDetails)}" aria-controls="gc-details">Details${icon("chevron-down")}</button>`;
+    }
+
+    // ── Cards for an "add" chip ─────────────────────────────────────────
+    // This commander's EDHREC cards first, topped up with the most-played cards that do the
+    // job. No AI. Loaded the first time a chip is opened, then kept for the session.
+    const edhrecCardCache = new Map(); // commander slug -> promise of [{ e, card }]
+    function edhrecFullCards(commanderName) {
+      const slug = commanderSlug(commanderName);
+      if (!edhrecCardCache.has(slug)) {
+        const p = (async () => {
+          const entry = edhrecCache.get(slug);
+          const list = (entry?.status === "ready" ? entry.data : await edhrecPage(commanderName)).cards || [];
+          const byName = await scryfallByNames(list.map((c) => c.name));
+          const out = list.map((e) => ({ e, card: byName.get(String(e.name).toLowerCase()) })).filter((x) => x.card);
+          if (list.length && !out.length) throw new Error("Couldn't load the cards.");
+          return out;
+        })();
+        edhrecCardCache.set(slug, p);
+        p.catch(() => edhrecCardCache.delete(slug));
+      }
+      return edhrecCardCache.get(slug);
+    }
+    const gapQuery = (key) => (key === "lands" ? "t:land -t:basic" : key === "cheap" ? "-t:land mv<=2" : key === "fill" ? "-t:land" : ROLE_SEARCH[key]);
+    // Judged the same way the targets count cards, so adding one always moves its chip.
+    function fillsGap(key, card) {
+      if (isBasicLand(card)) return false;
+      if (key === "lands") return playableAsLand(card);
+      if (isLandCard(card)) return false;
+      if (key === "fill") return true;
+      if (key === "cheap") return Number(card.cmc || 0) <= 2;
+      return Boolean(cardRoles(card)[key]);
+    }
+    const gapPools = new Map(); // "commander|colours|gap" -> { status, list }
+    const gapPoolKey = (gap, ctx) => `${ctx.commander ? commanderSlug(ctx.commander.name) : ""}|${ctx.colors.join("")}|${gap.key}`;
+    async function scryfallCards(q) {
+      const r = await fetch(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&order=edhrec&unique=cards`);
+      if (r.status === 404) return []; // no matches
+      if (!r.ok) throw new Error("Scryfall didn't answer.");
+      return (await r.json()).data || [];
+    }
+    async function loadGapPool(gap, ctx) {
+      const q = `${gapQuery(gap.key)} id<=${ctx.colors.join("").toLowerCase() || "c"} f:commander game:paper`;
+      const nameOf = (c) => edhrecNameKey(c.name);
+      let failed = null;
+      const quiet = (p) => p.catch((e) => { failed = e; return []; });
+      const [popular, edh] = await Promise.all([quiet(scryfallCards(q)), ctx.commander ? quiet(edhrecFullCards(ctx.commander.name)) : []]);
+      let list = edh.filter((x) => fillsGap(gap.key, x.card));
+      if (ROLE_KEYS.includes(gap.key) && list.length) {
+        // Reading a card's text alone mistakes some cards (a land search for a tutor), so a role
+        // suggestion also has to carry that job's tag on Scryfall. Checks the best 40, by name.
+        const have = new Set(getFolderCards(ctx.folderId).map(nameOf));
+        const best = rankAdds(list.filter((x) => !have.has(nameOf(x.card))).map((x) => ({ ...x, owned: ownedQty(collectionIndex, x.card) > 0 }))).slice(0, 40);
+        const names = best.map((x) => `!"${frontFaceName(x.card.name).replace(/"/g, "")}"`);
+        const tagged = await Promise.all([names.slice(0, 20), names.slice(20)].filter((n) => n.length).map((n) => quiet(scryfallCards(`${gapQuery(gap.key)} (${n.join(" or ")})`))));
+        const ok = new Set(tagged.flat().map(nameOf));
+        list = best.filter((x) => ok.has(nameOf(x.card)));
+      }
+      const seen = new Set(list.map((x) => nameOf(x.card)));
+      popular.forEach((card) => { if (!seen.has(nameOf(card)) && fillsGap(gap.key, card)) list.push({ e: null, card }); });
+      if (!list.length && failed) throw failed;
+      return list;
+    }
+    function gapPool(gap, ctx) {
+      const key = gapPoolKey(gap, ctx);
+      let pool = gapPools.get(key);
+      if (!pool) {
+        pool = { status: "loading", list: [] };
+        gapPools.set(key, pool);
+        loadGapPool(gap, ctx).then((list) => { pool.status = "ready"; pool.list = list; }, () => { pool.status = "error"; }).then(() => renderGapTray());
+      }
+      return pool;
+    }
+    // { status, cards: [{ card, why, owned }] }, best first.
+    function gapSuggestions(gap, ctx) {
+      if (gap.kind === "cut") {
+        const { budget } = ctx.trim;
+        const list = gap.key === "cut" ? trimSuggested(budget, ctx.trim)
+          : gap.key === "expensive" ? trimCandidates("__all", ctx.trim).filter((x) => Number(x.card.cmc || 0) >= 6)
+          : trimCandidates(gap.key, ctx.trim);
+        return { status: "ready", cards: list.filter((x) => !isBasicLand(x.card)) };
+      }
+      const pool = gapPool(gap, ctx);
+      if (pool.status !== "ready") return { status: pool.status, cards: [] };
+      const inDeck = new Set(getFolderCards(ctx.folderId).map((c) => edhrecNameKey(c.name))); // Candidates too
+      const bracket = deckBracket[ctx.folderId] || 2;
+      const fits = (c) => c.legalities?.commander === "legal" && !inDeck.has(edhrecNameKey(c.name))
+        && (c.color_identity || []).every((x) => ctx.colors.includes(x))
+        && (bracket >= 4 || c.game_changer !== true) && (bracket >= 5 || !detectMassLandDenial([c])); // never raise the bracket by surprise
+      const ranked = rankAdds(pool.list.filter((x) => fits(x.card)).map((x) => ({ ...x, owned: ownedQty(collectionIndex, x.card) > 0 })));
+      return { status: "ready", cards: ranked.map((x) => ({
+        card: (x.owned && collectionIndex.byOracle.get(cardOracleId(x.card))?.card) || x.card,
+        owned: x.owned,
+        why: x.e ? `in ${Math.round((x.e.inclusion || 0) * 100)}% of ${frontFaceName(ctx.commander.name)} decks` : "widely played",
+      })) };
+    }
+    // Why these cards: name the job you have too much of, when it explains most of the list.
+    function cutReason(gap, shown, ctx) {
+      if (gap.key !== "cut") return gap.why;
+      const top = ctx.trim.budget.rows.filter((r) => r.action === "cut" && GAP_COPY[r.key])
+        .map((r) => ({ r, m: shown.filter((x) => trimInRow(r.key, x.card, ctx.trim)).length })).sort((a, b) => b.m - a.m)[0];
+      return top && top.m * 2 >= shown.length
+        ? `You have ${top.r.have} ${GAP_COPY[top.r.key].many} and ${targetRange(top.r.lo, top.r.hi)} is plenty, so most of these are ${GAP_COPY[top.r.key].many}.`
+        : "These help your plan least.";
+    }
+    function artCropOf(card) {
+      const uris = card.image_uris || card.card_faces?.[0]?.image_uris;
+      return uris ? cachedImg(uris.art_crop || (uris.normal || "").replace("/normal/", "/art_crop/")) || "" : "";
+    }
+    const gapGoLabel = (gap, n) => `${gap.kind === "cut" ? "Cut" : "Add"} ${n ? `${n} ` : ""}card${n === 1 ? "" : "s"}`;
+    let gapShown = []; // the cards in the open chip, in order
+    function gapTrayHtml(gap, ctx) {
+      const { status, cards } = gapSuggestions(gap, ctx);
+      const cut = gap.kind === "cut";
+      gapShown = cards.slice(0, gapTileCount(gap));
+      let picks = daPicks.get(gap.key);
+      if (!picks) daPicks.set(gap.key, picks = { ids: new Set(), touched: false });
+      // The suggested number is ticked until you change something; after that only cards that left the list drop out.
+      if (!picks.touched) picks.ids = new Set(gapShown.slice(0, gap.n).map((x) => x.card.id));
+      else [...picks.ids].forEach((id) => { if (!gapShown.some((x) => x.card.id === id)) picks.ids.delete(id); });
+      const search = cut ? "" : `<button type="button" class="gc-link" data-gap-search>Search for others</button>`;
+      const extra = gap.key === "fill" ? `<button type="button" class="gc-link" data-gap-autofill>Autofill the rest</button><button type="button" class="gc-link" id="gc-staples" data-gap-staples>Add staples</button>` : "";
+      const head = `<h3>${esc(gap.title)}</h3><p class="gc-why">${esc(cut ? cutReason(gap, gapShown, ctx) : gap.key === "fill" && !ctx.commander ? "The most-played cards in your colours that you don't have in yet." : gap.why)}</p>`;
+      if (status === "loading") return `${head}<div class="gc-picks" role="status" aria-label="Finding cards">${Array.from({ length: 4 }, () => `<div class="gc-sk"></div>`).join("")}</div>`;
+      if (status === "error") return `${head}<div class="gc-err" role="alert">Couldn't load suggestions.<button type="button" class="da2-hand-btn" data-gap-retry>Try again</button></div><div class="gc-go">${search}${extra}</div>`;
+      if (!gapShown.length) return `${head}<p class="gc-why">${cut ? "Nothing left to suggest. Pinned cards and your commander are never offered." : "You've used every suggestion here."}</p><div class="gc-go">${search}${extra}</div>`;
+      return `${head}
+        <div class="gc-picks" role="group" aria-label="${escAttr(gap.title)}">${gapShown.map((x) => `<button type="button" class="gc-pick" data-pick="${escAttr(x.card.id)}" aria-pressed="${picks.ids.has(x.card.id)}" title="${escAttr(`${x.card.name}: ${x.why}`)}">
+          <span class="gc-art"><img src="${escAttr(artCropOf(x.card))}" alt="" loading="lazy" onerror="this.remove()"></span><span class="gc-tick">${icon("check")}</span><b>${esc(frontFaceName(x.card.name))}</b>${x.owned && !cut ? `<small>You own it</small>` : ""}</button>`).join("")}</div>
+        <div class="gc-go"><button type="button" class="gc-btn" data-gap-go ${picks.ids.size ? "" : "disabled"}>${gapGoLabel(gap, picks.ids.size)}</button>${search}${extra}${cut ? `<span class="gc-note">Cuts go to Candidates</span>` : ""}</div>`;
+    }
+    const currentGap = () => gapCtx?.gaps.find((g) => g.key === daOpenGap) || null;
+    function renderGapTray() {
+      const el = $("#gc-tray");
+      if (!el || !gapCtx || gapCtx.folderId !== state.activeFolder) return;
+      const gap = currentGap();
+      if (!gap) daOpenGap = null;
+      el.hidden = !gap;
+      const left = el.querySelector(".gc-picks")?.scrollLeft || 0;
+      el.innerHTML = gap ? gapTrayHtml(gap, gapCtx) : "";
+      const row = el.querySelector(".gc-picks");
+      if (row) row.scrollLeft = left;
+    }
+    // Show one thing at a time: an open chip, a Details tab, or neither.
+    function openGap(key) { daOpenGap = key; daDetails = null; syncDeckPanel(); }
+    function openDetails(tab) { daDetails = tab; daOpenGap = null; syncDeckPanel(); }
+    function syncDeckPanel() {
+      renderGapTray();
+      dA.querySelectorAll("[data-gap]").forEach((b) => { if (b.classList.contains("gc-chip")) b.setAttribute("aria-expanded", String(b.dataset.gap === "colours" ? daDetails === "mana" : b.dataset.gap === daOpenGap)); });
+      dA.querySelectorAll("[data-details]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.details ? b.dataset.details === daDetails : Boolean(daDetails))));
+      const box = $("#gc-details");
+      if (!box) return;
+      box.hidden = !daDetails;
+      box.querySelectorAll("[data-da-tab]").forEach((b) => { const on = b.dataset.daTab === daDetails; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+      box.querySelectorAll(".da2-pane").forEach((p) => { p.hidden = p.dataset.pane !== daDetails; });
+    }
+    // Chips belong to the deck and its Candidates; the one-card cutter has its own list.
+    function showDeckPanel() { dA.style.display = dA.innerHTML && deckSection !== "cut" ? "block" : "none"; }
+    // A full repaint replaces every element, so put the keyboard focus and sideways scroll back.
+    function keepPanelPlace(paint) {
+      const a = dA.contains(document.activeElement) ? document.activeElement : null;
+      const at = a && ["gap", "details", "pick", "daTab", "roleKey"].filter((k) => a.dataset[k] !== undefined).map((k) => `[data-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}="${CSS.escape(a.dataset[k])}"]`)[0];
+      const scroll = [".gc-row", ".gc-picks", ".da2-tabs"].map((s) => [s, dA.querySelector(s)?.scrollLeft || 0]);
+      paint();
+      scroll.forEach(([s, x]) => { const el = dA.querySelector(s); if (el && x) el.scrollLeft = x; });
+      if (at) dA.querySelector(`button${at}`)?.focus({ preventScroll: true });
+    }
+
+    function applyGap() {
+      const gap = currentGap(), ctx = gapCtx;
+      if (!gap) return;
+      const ids = daPicks.get(gap.key)?.ids || new Set();
+      const cards = gapShown.filter((x) => ids.has(x.card.id)).map((x) => x.card);
+      if (!cards.length) return;
+      const cut = gap.kind === "cut", folderId = ctx.folderId;
+      const set = (on) => cards.forEach((c) => (cut ? setMaybe(folderId, c.id, on) : setCardFolder(c, folderId, on)));
+      daPicks.delete(gap.key);
+      hideCardPreview();
+      set(true);
+      renderSavedCards();
+      (dA.querySelector("[data-gap-go]") || dA.querySelector(".gc-chip"))?.focus({ preventScroll: true });
+      const n = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
+      showToast(cut ? `Moved ${n} to Candidates` : `Added ${n}`, { actionLabel: "Undo", ms: 7000, onAction: () => { set(false); renderSavedCards(); } });
+    }
+    dA.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || !gapCtx) return;
+      const d = b.dataset, has = (k) => d[k] !== undefined, { deck, commander, colors } = gapCtx;
+      if (b.classList.contains("gc-chip") && has("gap")) {
+        if (d.gap === "colours") openDetails(daDetails === "mana" ? null : "mana");
+        else openGap(daOpenGap === d.gap ? null : d.gap);
+      } else if (has("details")) openDetails(d.details ? (daDetails === d.details ? null : d.details) : daDetails ? null : "targets");
+      else if (has("daTab")) openDetails(d.daTab);
+      else if (has("pick")) {
+        const gap = currentGap(), picks = gap && daPicks.get(gap.key);
+        if (!picks) return;
+        picks.touched = true;
+        const on = !picks.ids.has(d.pick);
+        if (on) picks.ids.add(d.pick); else picks.ids.delete(d.pick);
+        b.setAttribute("aria-pressed", String(on));
+        const go = dA.querySelector("[data-gap-go]");
+        go.disabled = !picks.ids.size;
+        go.textContent = gapGoLabel(gap, picks.ids.size);
+      } else if (has("gapGo")) applyGap();
+      else if (has("gapRetry")) { const gap = currentGap(); if (gap) { gapPools.delete(gapPoolKey(gap, gapCtx)); renderGapTray(); } }
+      else if (has("gapSearch")) { const gap = currentGap(); if (gap) guidedSearch(deck, { role: gap.key, label: gap.label, want: gap.want, query: `${gapQuery(gap.key)} id<=${colors.join("").toLowerCase() || "c"}` }); }
+      else if (has("gapAutofill")) openAutofill(deck, commander);
+      else if (has("gapStaples")) addStaplesToDeck(deck, commander);
+    });
+    dA.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && (daOpenGap || daDetails)) {
+        e.preventDefault(); e.stopPropagation();
+        const back = daOpenGap ? `[data-gap="${daOpenGap}"]` : `[data-details=""]`;
+        hideCardPreview();
+        openGap(null);
+        dA.querySelector(`button${back}`)?.focus();
+      } else if (["ArrowLeft", "ArrowRight"].includes(e.key) && e.target.matches("[data-da-tab]")) {
+        e.preventDefault(); e.stopPropagation();
+        const i = DA_TABS.findIndex(([k]) => k === daDetails);
+        openDetails(DA_TABS[(i + (e.key === "ArrowRight" ? 1 : DA_TABS.length - 1)) % DA_TABS.length][0]);
+        dA.querySelector(`[data-da-tab="${daDetails}"]`)?.focus();
+      }
+    });
+    // The whole card on hover, and its menu (or details) on right-click or long-press.
+    const pickCard = (e) => { const b = e.target.closest?.("[data-pick]"); return b ? gapShown.find((x) => x.card.id === b.dataset.pick)?.card : null; };
+    dA.addEventListener("mousemove", (e) => { if (isPhoneNow()) return; const card = pickCard(e); if (card) showCardPreview(card, e.clientX, e.clientY); else hideCardPreview(); });
+    dA.addEventListener("mouseleave", () => hideCardPreview());
+    dA.addEventListener("contextmenu", (e) => {
+      const card = pickCard(e);
+      if (!card) return;
+      e.preventDefault(); e.stopPropagation();
+      hideCardPreview();
+      if (currentGap()?.kind === "cut") openCardContextMenu(card, e.clientX, e.clientY); else showDetail(card);
+    });
+
+    // ── Details: Targets ────────────────────────────────────────────────
+    // Every check as one line with a meter. Role lines open the cards behind the count.
+    function targetsHtml(items) {
+      return `<div class="tg">${items.map((it) => {
+        const role = ROLE_KEYS.includes(it.key), lo = it.lo || 0, hi = it.hi;
+        const max = Math.max(it.value, (hi || lo) * 1.35) || 1, pct = (n) => `${Math.min(100, (n / max) * 100).toFixed(1)}%`;
+        const inner = `<span class="tg-l">${esc(it.key === "curve" ? "Average mana value" : GAP_COPY[it.key] && role ? GAP_COPY[it.key].label : it.label)}</span>
+          <span class="tg-m${it.pass ? "" : " off"}" aria-hidden="true"><u style="left:${pct(lo)};width:${pct((hi ?? max) - lo)}"></u><i style="width:${pct(it.value)}"></i></span>
+          <span class="tg-v"><b>${esc(it.valueLabel)}</b>${lo || hi == null ? " of " : ", "}${targetRange(lo, hi)}</span>`;
+        const title = it.note ? ` title="${escAttr(it.note)}"` : "";
+        return role ? `<button type="button" class="tg-row" data-role-key="${it.key}" aria-expanded="false" aria-controls="da2-role-detail"${title}>${inner}</button>` : `<div class="tg-row"${title}>${inner}</div>`;
+      }).join("")}</div>`;
     }
 
     // Sticky bar above the deck: name, colors, stats, progress toward 100, grade.

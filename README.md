@@ -13,10 +13,12 @@ into `/app.js`), no build step.
 
 ### Layout
 - **Full-width tabs** — no permanent side panels. Recent searches drop down from the search
-  field, and the Collection title opens the binder list.
+  field, and the All cards button on Collection opens the binder list.
 - **Deck rail** — a slim strip of deck pictures (the commander's art, or a gray planeswalker
   symbol if there's no commander) with **+** at the top for a new deck. The list button at the
-  end opens all decks by name, to rename or delete. On phones the strip runs along the top.
+  end opens all decks by name, to rename or delete. Hovering a deck shows a
+  card with its art, name and size. On phones the strip runs along the top and the selected
+  deck widens to show its name.
 - **Card details** slide over from the right. **←/→** step through the cards, **Esc** closes,
   and the pin keeps them open beside the cards.
 
@@ -45,26 +47,28 @@ into `/app.js`), no build step.
   download whichever face the detail panel is showing.
 
 ### Deck analysis
-Heuristic-first and instant (no tokens), with an optional AI pass:
-- **Health grade** — a transparent, rule-based letter from weighted checks (lands,
-  curve, color sources, role quotas), with a details drawer.
-- **Game plan check** — reads the plan from the commander's rules text and the deck's tags,
-  then counts the cards that serve it and the payoffs that work without the commander. Not
-  graded when the plan isn't clear. Win conditions count toward the grade once most of the
-  deck has AI card profiles. Targets come from
-  [the deck heuristics](docs/commander-deck-heuristics.md).
-- **Archetype-aware targets** — the deck's tags (auto-detected or edited) blend into a
-  composite lens, so a graveyard-aristocrats deck is judged against *both* archetypes.
-- **Role coverage radar** — ramp / draw / removal / wipes / interaction / tutors /
-  graveyard hate / protection vs. targets.
-- **Mana curve** and **color distribution** — sources you have vs. pip demand per color.
-- **Power bracket** — the lowest official Commander bracket the deck fits (December 2026
-  rules), from the Game Changers list (Scryfall `is:gamechanger`), its fast-mana
-  category, extra-turn cards and mass land denial. Two-card combos aren't checked.
-- **Win conditions & combo lines** — game-enders detected, plus combos your commander
-  appears in (Commander Spellbook).
-- **AI Review** (opt-in button) — refines role counts, writes a verdict, and suggests
-  cards to trim. Cached per deck so re-opening never re-spends tokens.
+Under the deck's name, a row of small buttons shows only what's off target, such as
+**Too many cards −6** or **Board wipes +3**. It's instant and uses no AI.
+- **Open a button** to see the cards that fix it, with the right number already ticked.
+  Untick any you don't want, then press the one button to cut or add them, with Undo. Hover a
+  picture to see the whole card; right-click or long-press it for more. Cuts go to Candidates.
+- **Where suggestions come from** — cuts are the cards that help least (EDHREC play rate,
+  roles filled, mana value), protecting roles you're short on and cards you've pinned. Adds are
+  your commander's EDHREC cards that Scryfall also tags for that job, cards you own first,
+  then the most-played cards in your colours. They won't raise your bracket with Game Changers.
+- **Details** opens everything else, in five tabs:
+  - **Targets** — every check against its range. Press a role to list the cards behind its
+    count. Targets come from [the deck heuristics](docs/commander-deck-heuristics.md), adjusted
+    to the deck's identity once you've run the AI review.
+  - **Mana** — curve, colour sources against what your spells need, and land swaps.
+  - **Game plan** — the plan read from your commander, win conditions, combos, and the lowest
+    official Commander bracket the deck fits (December 2026 rules, from the Game Changers
+    list, fast mana, extra turns and mass land denial; two-card combos aren't checked).
+  - **Goldfish** — play the deck alone, check opening hands, and simulate turns 1–5.
+  - **AI review** — optional. A verdict, swaps with reasons and the deck's identity. Saved per
+    deck, so opening it again costs nothing.
+
+Analysis starts at 60 cards. The deck's grade and bracket sit beside the mode buttons.
 
 ### Commander combos
 - A **Combos** panel (in the card details) loads the top combos a card appears in from the
@@ -148,8 +152,8 @@ straight away.
    `https://10.0.0.240:8443`. Without a scheme, `https://` is assumed. Leave the field
    blank to turn the integration off.
 3. **Playtest.** Open a deck and press **▶ Playtest** in the deck header. Playmat opens
-   in a new tab with the deck in its import sheet; confirm it there. The ▾ next to the
-   button offers **Goldfish in Spellbook** instead, which needs no Playmat.
+   in a new tab with the deck in its import sheet; confirm it there. To play without
+   Playmat, open **Details → Goldfish** under the deck's name, or press Ctrl K and type “goldfish”.
 
 What gets sent:
 

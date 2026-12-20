@@ -171,27 +171,19 @@ Searches are capped at 1,000 characters.
 
 ## Deck Analysis
 
-Deck Analysis is heuristic-first and AI-assisted:
+The panel (`#deck-analysis`, always on from `ANALYSIS_MIN_CARDS`) is three things:
 
-- Heuristics compute deck health, role coverage, mana curve, color sources, tags,
-  and profile/lens adjustments instantly.
-- The **Analyze** button (formerly "AI Review" — now labelled "Analyze"/"Re-analyze"
-  with a sparkle icon, `ICON_SPARKLE`) refines role counts and writes the verdict.
-- AI review output is cached per deck signature in `localStorage` (`deck_reviews`), so
-  it survives reloads and only re-spends tokens when the deck actually changes.
+- **Gap chips** (`.gc-row`): `deckGaps(items, total)` turns failing `computeGrade` checks into
+  chips, in order. Pure and tested, with the rest of the analysis helpers.
+- **The open chip's cards** (`#gc-tray`, `renderGapTray`): cuts come from `trimSuggested` /
+  `trimCandidates`; adds from `gapPool` (EDHREC cards confirmed by Scryfall's `otag:`, then
+  popular cards), loaded when a chip is first opened. `applyGap` cuts or adds in bulk.
+- **Details** (`#gc-details`, `DA_TABS`): Targets, Mana, Game plan, Goldfish, AI review. Every
+  pane is rendered and the tabs only show or hide them. `openDetails(tab)` opens one.
 
-The **Add/Trim ("fix") section is hidden until Analyze is run** — it's an empty
-`#da2-fix-wrap` (`.da2-fix-wrap:empty{display:none}`) that `renderAiExtras` fills via
-`fixRowsHtml`. Both Add and Trim are **specific card names** now (the server prompt
-returns an `add: [...]` array alongside `trim`), not category chips like "+2 wipes".
-Each chip is a `.da2-card-chip` with `data-card`; clicking (or Enter/Space) calls
-`openCardByName` → looks the card up (saved cards first, then Scryfall `cards/named`
-exact→fuzzy) → `showDetail` opens it in the focus panel. `deckGaps`/`heuristicVerdict`
-still exist but the heuristic Add chips are gone (fix section is AI-only).
-
-The **Win conditions** block is now the **3rd column** inside `.da2-cols`
-(`grid-template-columns: … 3 tracks`; wraps full-width at ≤1040px, stacks at ≤900px),
-not a full-width row below.
+State lives in `daOpenGap`, `daDetails` and `daPicks`, kept across re-renders and reset per deck.
+The AI review appears in one place, `aiReviewHtml`, and is cached per deck in `localStorage`
+(`deck_reviews`). Its card names are `.da2-card-chip`s; clicking one opens the card.
 
 Deck identity is **AI-derived and read-only**. Analyze sends the commander, the
 card list, and heuristic win-condition signals to the chosen provider; the provider
@@ -203,14 +195,8 @@ averaged, role weights taken at their max); all other labels are descriptive onl
 The review cache includes the commander name as well as deck contents, and cache
 version 3 invalidates prior manual/heuristic tag reviews.
 
-Deck analysis and the bracket are **hidden until a deck has `ANALYSIS_MIN_CARDS` (60)**
-cards; below that only the identity strip + a "keep building" prompt show, since
-100-card targets would flag an incomplete deck as short on everything.
-
-The bottom AI-notes bullet list was removed; verdict and Add/Trim chips carry the
-primary guidance. The grade badge shows just the letter (no "Health" label) with a
-small circular info toggle that opens the weighted-check breakdown drawer. The whole
-analysis block sits at the top of the deck view, above the card filter.
+Below 60 cards only the guided build steps show, since 100-card targets would flag an
+incomplete deck as short on everything.
 
 ## Commander Spellbook Combos
 

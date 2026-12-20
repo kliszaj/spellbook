@@ -10,71 +10,54 @@ const BEGIN = "// @testable analysis-helpers begin";
 const END = "// @testable analysis-helpers end";
 if (!html.includes(BEGIN) || !html.includes(END)) throw new Error("analysis helper markers not found in the web client source");
 const block = html.split(BEGIN)[1].split(END)[0];
-const h = Function(`${block}; return { gapSummary, chipGroups, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, edhrecPicks, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText };`)();
+const h = Function(`${block}; return { deckGaps, targetCount, targetRange, gapTileCount, rankAdds, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText };`)();
 
-// Mirrors the shape of a computeGrade(...) item, trimmed to the fields gapSummary and
-// chipGroups actually read.
-const item = (key, label, value, lo, hi, score, severity, overrides = {}) => ({
-  key, label, value, lo, hi, score, severity,
-  status: overrides.status || (score >= 1 ? "ok" : (hi != null && value > hi ? "high" : "low")),
-  pass: score >= 1,
-  valueLabel: String(value),
-  target: hi != null ? `${lo}-${hi}` : `${lo}+`,
-  ...overrides,
+// Passing unless told otherwise; only the fields deckGaps and targetCount read.
+const check = (key, value, lo, hi = null) => ({ key, value, lo, hi, status: value < lo ? "low" : hi != null && value > hi ? "high" : "ok", pass: value >= lo && (hi == null || value <= hi) });
+const chips = (items, total) => h.deckGaps(items, total).map((g) => `${g.kind} ${g.key} ${g.n}`);
+
+test("deckGaps: over 100 the cut comes first, and too much of a role isn't its own chip", () => {
+  const items = [check("ramp", 17, 8, 12), check("draw", 8, 10), check("wipes", 0, 3, 5), check("removal", 7, 6, 10)];
+  assert.deepEqual(chips(items, 106), ["cut cut 6", "add wipes 3", "add draw 2"]); // furthest from target first
 });
 
-test("gapSummary orders worst-first and caps at maxGaps", () => {
-  const items = [
-    item("a", "A", 1, 5, null, 0.8, "minor"),
-    item("b", "B", 0, 3, null, 0.0, "critical"),
-    item("c", "C", 2, 8, null, 0.25, "major"),
-    item("d", "D", 4, 8, null, 0.5, "major"),
-  ];
-  assert.equal(h.gapSummary(items, { total: 100 }), "Biggest gaps: B 0/3, C 2/8, D 4/8.");
+test("deckGaps: at exactly 100 too much of a role asks for cuts", () => {
+  assert.deepEqual(chips([check("ramp", 14, 8, 12), check("draw", 9, 10)], 100), ["add draw 1", "cut ramp 2"]);
 });
 
-test("gapSummary respects a custom maxGaps", () => {
-  const items = [
-    item("b", "B", 0, 3, null, 0.0, "critical"),
-    item("c", "C", 2, 8, null, 0.25, "major"),
-    item("d", "D", 4, 8, null, 0.5, "major"),
-  ];
-  assert.equal(h.gapSummary(items, { total: 100, maxGaps: 1 }), "Biggest gaps: B 0/3.");
+test("deckGaps: under 100 it asks for the missing cards, never for cuts", () => {
+  assert.deepEqual(chips([check("ramp", 14, 8, 12)], 88), ["add fill 12"]);
 });
 
-test("gapSummary prefixes in-progress decks with cards to go", () => {
-  const items = [item("lands", "Lands", 30, 36, 38, 0.6, "major")];
-  assert.equal(h.gapSummary(items, { total: 72 }), "In progress — 28 cards to go. Biggest gaps: Lands 30/36.");
+test("deckGaps: short colours share one chip, named while there are two or fewer", () => {
+  const two = h.deckGaps([check("source-W", 3, 5), check("source-U", 6, 5), check("source-B", 2, 5)], 100);
+  assert.deepEqual(two.map((g) => g.label), ["Short on white and black mana"]);
+  const three = h.deckGaps(["W", "U", "B"].map((c) => check(`source-${c}`, 1, 5)), 100);
+  assert.deepEqual(three.map((g) => g.label), ["Short on 3 colours"]);
 });
 
-test("gapSummary reports on target when nothing fails", () => {
-  const items = [item("lands", "Lands", 37, 36, 38, 1, "ok")];
-  assert.equal(h.gapSummary(items, { total: 99 }), "On target across the board.");
-  assert.equal(h.gapSummary([], { total: 99 }), "On target across the board.");
+test("deckGaps: wording, part counts round up, and checks without a card fix stay out", () => {
+  const g = h.deckGaps([check("wipes", 2, 3, 5), check("lands", 34.5, 36, 38), check("curve", 4.1, 0, 3.5), check("payoffs", 1, 6), check("expensive", 12, 0, 9)], 100);
+  assert.deepEqual(g.map((x) => x.title), ["Add 1 board wipe", "Add 2 lands", "Cut 3 expensive cards"]);
+  assert.deepEqual(h.deckGaps([check("draw", 10, 10)], 100), []);
+  assert.equal(h.deckGaps([], 101)[0].title, "Cut 1 card");
 });
 
-test("chipGroups merges color items into one short-colors chip, worst role first", () => {
-  const items = [
-    item("ramp", "Ramp", 5, 8, 12, 0.6, "major"),
-    item("removal", "Removal", 7, 6, 10, 1, "ok"),
-    item("source-W", "White sources", 3, 5, null, 0.6, "minor"),
-    item("source-U", "Blue sources", 6, 5, null, 1, "ok"),
-    item("source-B", "Black sources", 2, 5, null, 0.4, "major"),
-  ];
-  const { attention, onTarget } = h.chipGroups(items);
-  assert.deepEqual(attention.map((c) => c.text), ["Ramp 5/8", "Colors short: W B"]);
-  assert.deepEqual(onTarget.map((c) => c.text), ["Removal 7"]);
+test("targetCount: colour checks count as one", () => {
+  const items = [check("ramp", 9, 8), check("draw", 3, 10), check("source-W", 5, 5), check("source-U", 1, 5)];
+  assert.deepEqual(h.targetCount(items), { ok: 1, all: 3 });
+  assert.deepEqual(h.targetCount(items.slice(0, 3)), { ok: 2, all: 3 });
 });
 
-test("chipGroups reports a single Colors OK chip when every color is on target", () => {
-  const items = [
-    item("removal", "Removal", 7, 6, 10, 1, "ok"),
-    item("source-W", "White sources", 6, 5, null, 1, "ok"),
-    item("source-U", "Blue sources", 6, 5, null, 1, "ok"),
-  ];
-  const { attention, onTarget } = h.chipGroups(items);
-  assert.deepEqual(attention, []);
-  assert.deepEqual(onTarget.map((c) => c.text), ["Removal 7", "Colors OK"]);
+test("targetRange and gapTileCount", () => {
+  assert.deepEqual([h.targetRange(10, null), h.targetRange(8, 12), h.targetRange(0, 3.5), h.targetRange(1, 1)], ["10+", "8–12", "up to 3.5", "1"]);
+  assert.deepEqual([{ kind: "cut", n: 1 }, { kind: "cut", n: 9 }, { kind: "add", n: 1 }, { kind: "add", n: 40 }].map(h.gapTileCount), [6, 11, 4, 12]);
+});
+
+test("rankAdds: owned first, then how often the commander's decks play it, then search order", () => {
+  const x = (name, owned, inclusion) => ({ name, owned, e: inclusion == null ? null : { inclusion, synergy: 0 } });
+  const list = [x("s1", false, null), x("low", false, 0.1), x("high", false, 0.6), x("mine", true, 0.05), x("s2", false, null)];
+  assert.deepEqual(h.rankAdds(list).map((c) => c.name), ["mine", "high", "low", "s1", "s2"]);
 });
 
 const profileCard = (typeLine, oracleText, extra = {}) => ({ type_line: typeLine, oracle_text: oracleText, ...extra });
@@ -250,61 +233,7 @@ test("drawRandom: never returns more cards than the library holds", () => {
   assert.equal(hand.length, 3);
 });
 
-// ── EDHREC × collection ──────────────────────────────────────────────
-const edhrecCard = (name, overrides = {}) => ({ name, category: "Creatures", synergy: 0.3, inclusion: 0.4, numDecks: 100, ...overrides });
-
-test("edhrecPicks: keeps only owned cards not already in the deck", () => {
-  const owned = new Map([["sanctum of all", { id: "c1", name: "Sanctum of All" }]]);
-  const cards = [edhrecCard("Sanctum of All"), edhrecCard("Not Owned"), edhrecCard("Already In Deck")];
-  const deckNames = new Set(["already in deck"]);
-  const ownedTwo = new Map(owned);
-  ownedTwo.set("already in deck", { id: "c2", name: "Already In Deck" });
-  const picks = h.edhrecPicks(cards, ownedTwo, deckNames);
-  assert.deepEqual(picks.map((p) => p.name), ["Sanctum of All"]);
-  assert.equal(picks[0].card.id, "c1");
-});
-
-test("edhrecPicks: excludes an owned basic land but keeps an owned nonbasic land", () => {
-  const owned = new Map([
-    ["swamp", { id: "s1", name: "Swamp", type_line: "Basic Land — Swamp" }],
-    ["evolving wilds", { id: "e1", name: "Evolving Wilds", type_line: "Land" }],
-  ]);
-  const cards = [edhrecCard("Swamp", { category: "Lands" }), edhrecCard("Evolving Wilds", { category: "Lands" })];
-  const picks = h.edhrecPicks(cards, owned, new Set());
-  assert.deepEqual(picks.map((p) => p.name), ["Evolving Wilds"]);
-});
-
-test("edhrecPicks: sorts by synergy desc, then inclusion desc", () => {
-  const owned = new Map([
-    ["low synergy", { id: "a", name: "Low Synergy" }],
-    ["high synergy low inclusion", { id: "b", name: "High Synergy Low Inclusion" }],
-    ["high synergy high inclusion", { id: "c", name: "High Synergy High Inclusion" }],
-  ]);
-  const cards = [
-    edhrecCard("Low Synergy", { synergy: 0.1, inclusion: 0.9 }),
-    edhrecCard("High Synergy Low Inclusion", { synergy: 0.8, inclusion: 0.2 }),
-    edhrecCard("High Synergy High Inclusion", { synergy: 0.8, inclusion: 0.5 }),
-  ];
-  const picks = h.edhrecPicks(cards, owned, new Set());
-  assert.deepEqual(picks.map((p) => p.name), ["High Synergy High Inclusion", "High Synergy Low Inclusion", "Low Synergy"]);
-});
-
-test("edhrecPicks: matches by normalized front-face name — DFC front face and case", () => {
-  const owned = new Map([["valki, god of lies", { id: "v1", name: "Valki, God of Lies" }]]);
-  const cards = [edhrecCard("VALKI, GOD OF LIES // Tibalt, Cosmic Impostor")];
-  const picks = h.edhrecPicks(cards, owned, new Set());
-  assert.equal(picks.length, 1);
-  assert.equal(picks[0].card.id, "v1");
-});
-
-test("edhrecPicks: a deck name match is also normalized (DFC front face, case)", () => {
-  const owned = new Map([["valki, god of lies", { id: "v1", name: "Valki, God of Lies" }]]);
-  const cards = [edhrecCard("Valki, God of Lies")];
-  const deckNames = new Set(["VALKI, GOD OF LIES".toLowerCase()]);
-  const picks = h.edhrecPicks(cards, owned, deckNames);
-  assert.equal(picks.length, 0);
-});
-
+// ── EDHREC ──────────────────────────────────────────────
 test("commanderSlug: the client's copy matches the server's for the same inputs", () => {
   const names = [
     "Hei Bai, Forest Guardian",

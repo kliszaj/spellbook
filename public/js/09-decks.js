@@ -276,7 +276,7 @@
       const html = `<button type="button" class="dr-btn dr-add" data-rail="new" title="New deck" aria-label="New deck"><span class="dr-tile">${ICON_ADD_PLUS}</span><span class="dr-name" aria-hidden="true">New</span></button>
         <div class="dr-list">${decks.map((d) => {
           const art = deckArt(d), on = d.id === state.activeFolder;
-          return `<button type="button" class="dr-btn${on ? " active" : ""}" data-rail-deck="${escAttr(d.id)}" title="${escAttr(d.name)}" aria-label="${escAttr(d.name)}"${on ? ' aria-current="true"' : ""}><span class="dr-art">${art ? `<img src="${escAttr(art)}" alt="" onerror="this.remove()">` : ""}</span><span class="dr-name" aria-hidden="true">${esc(d.name)}</span></button>`;
+          return `<button type="button" class="dr-btn${on ? " active" : ""}" data-rail-deck="${escAttr(d.id)}" aria-label="${escAttr(d.name)}"${on ? ' aria-current="true"' : ""}><span class="dr-art">${art ? `<img src="${escAttr(art)}" alt="" onerror="this.remove()">` : ""}</span><span class="dr-name" aria-hidden="true">${esc(d.name)}</span></button>`;
         }).join("")}</div>
         ${decks.length ? `<button type="button" class="dr-btn dr-all" data-rail="all" title="All decks: names, rename, delete" aria-label="All decks" aria-haspopup="dialog"><span class="dr-tile">${ICON_LIST}</span><span class="dr-name" aria-hidden="true">All</span></button>` : ""}`;
       if (rail._html === html) return; // unchanged: keep the scroll position and loaded pictures
@@ -297,14 +297,62 @@
     $("#deck-rail").addEventListener("click", (e) => {
       const b = e.target.closest("[data-rail], [data-rail-deck]");
       if (!b) return;
+      hideDeckPeek();
       if (b.dataset.rail === "new") openNewDeck();
       else if (b.dataset.rail === "all") openPicker(b);
-      else selectDeck(b.dataset.railDeck);
+      else {
+        peekMuted = b.dataset.railDeck; // just opened: no card until the pointer moves to another deck
+        selectDeck(b.dataset.railDeck);
+        // On phone the selected deck is wider, so bring all of it into view.
+        if (isPhoneNow()) $("#deck-rail .dr-btn.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
     });
+
+    // Peek card (desktop): hovering or tabbing to a deck in the rail shows its art, full name and size
+    // beside it. The first one waits a moment; after that it glides from deck to deck.
+    var peekTimer = null, peekMuted = null;
+    function hideDeckPeek() {
+      clearTimeout(peekTimer);
+      $("#deck-peek").classList.remove("show");
+    }
+    function showDeckPeek(btn) {
+      const id = btn.dataset.railDeck, deck = state.folders.find((f) => f.id === id);
+      if (!deck || isPhoneNow() || peekMuted === id) return;
+      peekMuted = null;
+      clearTimeout(peekTimer);
+      const peek = $("#deck-peek"), gliding = peek.classList.contains("show");
+      const show = () => {
+        if (!btn.isConnected) return;
+        const n = folderCount(id), art = deckArt(deck);
+        peek.innerHTML = `<span class="dr-art">${art ? `<img src="${escAttr(art)}" alt="" onerror="this.remove()">` : ""}</span><b>${esc(deck.name)}</b><small>${n} card${n === 1 ? "" : "s"}</small>`;
+        const rail = $("#side-menu").getBoundingClientRect(), at = btn.getBoundingClientRect();
+        const lowest = window.innerHeight - rail.top - peek.offsetHeight - 12;
+        if (!gliding) peek.style.transition = "none"; // start at this deck instead of sliding from the last one
+        peek.style.top = `${Math.max(0, Math.min(at.top - rail.top - 50, lowest))}px`;
+        if (!gliding) { void peek.offsetWidth; peek.style.transition = ""; }
+        peek.classList.add("show");
+      };
+      if (gliding) show(); else peekTimer = setTimeout(show, 90);
+    }
+    {
+      const rail = $("#deck-rail");
+      rail.addEventListener("pointerover", (e) => {
+        if (e.pointerType === "touch") return;
+        const b = e.target.closest("[data-rail-deck]");
+        if (b) showDeckPeek(b);
+        else if (e.target.closest("[data-rail]")) { peekMuted = null; hideDeckPeek(); }
+      });
+      rail.addEventListener("pointerleave", () => { peekMuted = null; hideDeckPeek(); });
+      rail.addEventListener("focusin", (e) => { const b = e.target.closest("[data-rail-deck]"); if (b?.matches(":focus-visible")) showDeckPeek(b); else hideDeckPeek(); });
+      rail.addEventListener("focusout", (e) => { if (!rail.contains(e.relatedTarget)) hideDeckPeek(); });
+      rail.addEventListener("keydown", (e) => { if (e.key === "Escape") hideDeckPeek(); });
+      rail.addEventListener("scroll", hideDeckPeek, { capture: true, passive: true });
+    }
 
     function renderFolderRail() {
       ensureActiveDeck();
-      const items = state.folders.filter((f) => f.id !== pendingDeckDelete?.id);
+      // New decks are added at the end of the list, so reversed is newest first.
+      const items = state.folders.filter((f) => f.id !== pendingDeckDelete?.id).reverse();
       let html = `<div class="rail-label">Decks</div>${items.length ? "" : `<div class="rail-empty">No decks yet</div>`}`;
       items.forEach((f) => {
         const custom = true;
@@ -577,7 +625,7 @@
     }
 
     function refreshResultsSaveState() {
-      document.querySelectorAll("#results .save-btn, #collection-grid .save-btn, #swaps-grid .save-btn, #da2-edhrec .save-btn").forEach((btn) => {
+      document.querySelectorAll("#results .save-btn, #collection-grid .save-btn, #swaps-grid .save-btn").forEach((btn) => {
         const id = btn.dataset.id;
         const saved = isCardSaved(id);
         btn.innerHTML = bookmarkIcon(saved);
