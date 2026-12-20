@@ -1691,12 +1691,19 @@
     .da2-tag-chip { border: 1px solid var(--c-line-e0dacd); background: var(--c-bg-fffefa); color: var(--c-text-57524a); border-radius: 999px; height: 24px; padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; font: 700 11px/1 inherit; cursor: default; }
     .da2-tag-chip span { color: var(--c-text-a39e93); font-weight: 650; line-height: 1; }
     .da2-fix { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-    .da2-swaps { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; }
-    .da2-swaps .da2-fixlbl { width: 44px; padding-top: 6px; }
-    .da2-swap-list { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-    .da2-swap-cards { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .da2-swap-arrow { color: #B0A99E; font-size: 12px; }
-    .da2-swap-why { margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--c-text-6e685f); }
+    .sw { margin-top: 14px; }
+    .sw-list { list-style: none; margin: 0 0 8px; padding: 0; }
+    .sw-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; padding: 10px 0; }
+    .sw-row + .sw-row { border-top: 1px solid var(--c-line-r31-29-25-0-08); }
+    .sw-cards { display: flex; align-items: flex-start; flex: none; margin-left: -5px; }
+    .sw-arrow { width: 20px; padding-top: 30px; text-align: center; color: var(--c-text-6e6a61); font-size: 15px; }
+    .sw-sign { position: absolute; top: 9px; right: 9px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: #DC2626; color: #fff; font-size: 15px; font-weight: 800; line-height: 1; }
+    .sw-sign.add { background: #15803D; }
+    .sw-text { flex: 1 1 220px; min-width: 0; } .sw-text p { margin: 0 0 8px; max-width: 60ch; font-size: 13px; line-height: 1.45; color: var(--c-text-57524a); }
+    .sw-go { background: var(--c-bg-e5efff); color: var(--c-text-1f6feb); } .sw-go:hover:not(:disabled) { background: #1F6FEB; color: #fff; }
+    .sw-done { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 650; color: var(--c-text-15803d); } .sw-done svg { width: 15px; height: 15px; }
+    .sw-row.done .gc-art { opacity: 0.6; }
     .owned-inline { padding: 2px 7px; border-radius: 999px; background: rgba(22,163,74,0.92); color: #fff; font-size: 10.5px; font-weight: 700; }
     .da2-chip.key { border: 1px solid var(--c-line-e5ded2); background: var(--c-bg-f7f4ec); color: var(--c-text-5c564d); }
     .da2-full { margin-top: 14px; border-top: 1px solid var(--c-line-r31-29-25-0-08); padding-top: 10px; }

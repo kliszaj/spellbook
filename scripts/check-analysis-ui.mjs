@@ -10,7 +10,7 @@ const BEGIN = "// @testable analysis-helpers begin";
 const END = "// @testable analysis-helpers end";
 if (!html.includes(BEGIN) || !html.includes(END)) throw new Error("analysis helper markers not found in the web client source");
 const block = html.split(BEGIN)[1].split(END)[0];
-const h = Function(`${block}; return { deckGaps, targetCount, targetRange, gapTileCount, rankAdds, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText };`)();
+const h = Function(`${block}; return { deckGaps, targetCount, targetRange, gapTileCount, rankAdds, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText, reviewNumbers, ownedForReview, swapStatus };`)();
 
 // Passing unless told otherwise; only the fields deckGaps and targetCount read.
 const check = (key, value, lo, hi = null) => ({ key, value, lo, hi, status: value < lo ? "low" : hi != null && value > hi ? "high" : "ok", pass: value >= lo && (hi == null || value <= hi) });
@@ -58,6 +58,55 @@ test("rankAdds: owned first, then how often the commander's decks play it, then 
   const x = (name, owned, inclusion) => ({ name, owned, e: inclusion == null ? null : { inclusion, synergy: 0 } });
   const list = [x("s1", false, null), x("low", false, 0.1), x("high", false, 0.6), x("mine", true, 0.05), x("s2", false, null)];
   assert.deepEqual(h.rankAdds(list).map((c) => c.name), ["mine", "high", "low", "s1", "s2"]);
+});
+
+test("reviewNumbers: the AI review gets the chips' own targets and titles", () => {
+  const items = [{ ...check("ramp", 14, 8, 12), label: "Ramp", valueLabel: "14" }, { ...check("interaction", 3, 8), label: "Interaction", valueLabel: "3" }, { ...check("source-W", 3, 5), label: "White sources", valueLabel: "3" }];
+  const r = h.reviewNumbers(items, h.deckGaps(items, 100));
+  assert.deepEqual(r.targets[0], { label: "Ramp", value: "14", range: "8–12", status: "high" });
+  assert.equal(r.targets[1].label, "Instant answers"); // the name on the chip
+  assert.deepEqual(r.gaps, ["Add 5 instant answers", "Cut 2 ramp cards", "Short on white mana"]);
+});
+
+test("ownedForReview: grouped by what the deck is short on, each card once, best first, capped", () => {
+  const card = (name, role, rate, edhrec_rank) => ({ name, role, rate, edhrec_rank });
+  const owned = [card("Wipe B", "wipes", null, 900), card("Wipe A", "wipes", 0.4, 999), card("Both", "draw", 0.1, 5), card("Staple", null, 0.6, 50), card("Unplayed", null, null, 1)];
+  const gaps = [{ key: "cut", kind: "cut" }, { key: "wipes", kind: "add", label: "Board wipes" }, { key: "draw", kind: "add", label: "Card draw" }, { key: "fill", kind: "add", label: "Cards to go" }];
+  const opts = { fills: (k, c) => c.role === k, playRate: (c) => c.rate };
+  assert.deepEqual(h.ownedForReview(owned, gaps, opts), [
+    { job: "Board wipes", names: ["Wipe A", "Wipe B"] }, { job: "Card draw", names: ["Both"] }, { job: "Often played with this commander", names: ["Staple"] },
+  ]);
+  const many = Array.from({ length: 900 }, (_, i) => card(`W${i}`, "wipes", 0.5, i));
+  assert.ok(h.ownedForReview(many, gaps, opts).flatMap((g) => g.names).length <= 40);
+  assert.deepEqual(h.ownedForReview([], gaps, opts), []);
+});
+
+// A small deck: an ordinary card, the commander, a pinned card and a basic, with Opt in Candidates.
+const swapCtx = (extra = {}) => ({
+  main: [{ id: "ms", name: "Mind Stone", type_line: "Artifact" }, { id: "cmd", name: "Boss", type_line: "Legendary Creature" }, { id: "pin", name: "Keeper", type_line: "Creature" }, { id: "isl", name: "Island", type_line: "Basic Land — Island" }],
+  maybe: [{ id: "opt", name: "Opt", type_line: "Instant", legalities: { commander: "legal" }, color_identity: ["U"] }],
+  commanderId: "cmd", isPinned: (id) => id === "pin", colors: ["U"], lookup: () => undefined, ...extra,
+});
+const legal = (name, extra = {}) => ({ id: name, name, legalities: { commander: "legal" }, color_identity: ["U"], ...extra });
+const swapState = (cut, add, extra) => h.swapStatus({ cut, add }, swapCtx(extra)).state;
+
+test("swapStatus: ready only for a real, legal, on-colour add and a cuttable card", () => {
+  const found = (card) => ({ lookup: () => card });
+  assert.equal(swapState("mind stone", "Ponder", found(legal("Ponder"))), "ready");
+  assert.equal(swapState("Mind Stone", "Ponder"), "loading");         // not looked up yet
+  assert.equal(swapState("Mind Stone", "Pondr", found(null)), "drop"); // no such card
+  assert.equal(swapState("Mind Stone", "Banned", found(legal("Banned", { legalities: { commander: "banned" } }))), "drop");
+  assert.equal(swapState("Mind Stone", "Shock", found(legal("Shock", { color_identity: ["R"] }))), "drop");
+  for (const cut of ["Boss", "Keeper", "Island", "Not Here"]) assert.equal(swapState(cut, "Ponder", found(legal("Ponder"))), "drop", cut);
+  assert.equal(swapState("Mind Stone", "Keeper", found(legal("Keeper"))), "drop"); // already in the deck
+});
+
+test("swapStatus: an add waiting in Candidates uses that copy, and an applied swap reads as done", () => {
+  const r = h.swapStatus({ cut: "Mind Stone", add: "Opt" }, swapCtx());
+  assert.deepEqual([r.state, r.add.id, r.fromCandidates], ["ready", "opt", true]);
+  const before = swapCtx();
+  const after = swapCtx({ maybe: [before.main[0]], main: [...before.main.slice(1), legal("Ponder")] });
+  assert.equal(h.swapStatus({ cut: "Mind Stone", add: "Ponder" }, after).state, "done");
 });
 
 const profileCard = (typeLine, oracleText, extra = {}) => ({ type_line: typeLine, oracle_text: oracleText, ...extra });

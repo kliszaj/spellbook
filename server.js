@@ -15,6 +15,7 @@ import { createProfileStore, oracleIdOf } from "./lib/profiles.js";
 import { createEmbeddingStore, createLocalEmbedder } from "./lib/embeddings.js";
 import { createRankingCache } from "./lib/swaps.js";
 import { capSwapsRequest, createSwapsService } from "./lib/swaps-service.js";
+import { buildReviewContext, checkReviewNames, normalizeDeckReview, reviewRequest } from "./lib/deck-review.js";
 import { createDeckProfiles } from "./lib/deck-profiles.js";
 import { createEdhrecClient, EdhrecError } from "./lib/edhrec.js";
 import { createImageCache } from "./lib/image-cache.js";
@@ -1041,139 +1042,20 @@ async function repairSearchQuery({ ai, user }) {
   }
 }
 
-const DECK_IDENTITY_TAGS = [
-  "+1/+1 Counters", "-1/-1 Counters", "Affinity", "Aggro", "Aikido", "Aristocrats", "Artifacts", "Attractions", "Auras", "Battlecruiser", "Birthing Pod / Pod", "Blink / Flicker", "Blue Moon", "Budget", "Burn", "Cascade", "Casual", "cEDH", "Chaos", "Clones", "Coin Flips", "Combo", "Control", "Cycling", "Death & Taxes", "Defender", "Delver", "Devotion", "Discard", "Discover", "Donation", "Dredge", "Dungeons", "Eggs", "Enchantments", "Energy", "Equipment", "Extra Combats", "Extra Turns", "Farm", "Flying", "Formula X-1", "Goad", "Goodstuff", "Group Hug", "Group Slug", "Hatebears", "Help Wanted", "Historic", "Infect", "Jank", "Kindred", "Land Destruction", "Lands Matter", "Legends Matter", "Life Bargain", "Life Gain", "Maverick", "Midrange", "Mill", "Miracles", "Modified", "Modular", "Monarch", "Morph", "Mutate", "Pillowfort", "Poison", "Primer", "Prison", "Ramp", "Reanimator", "Rock", "Rule Zero", "Snow", "Spellslinger", "Stax", "Stoneblade", "Storm", "Super Friends", "Tempo", "Thieves", "Tokens", "Toolbox", "Tron", "Turbo", "Unmaintained", "Vehicles", "Voltron", "Vorthos", "Webcam Friendly", "Wheels", "X Spells", "Zoo",
-  "Combat Damage", "ETB", "Graveyard", "Landfall", "Power Matters", "Sacrifice", "Saprolings", "Treasure", "Typal: Fungi", "Typal: Saproling",
-];
-const DECK_IDENTITY_LOOKUP = new Map(DECK_IDENTITY_TAGS.map((tag) => [tag.toLowerCase(), tag]));
-
-const REVIEW_ROLES = ["ramp", "draw", "removal", "wipes", "tutors", "interaction", "graveyardHate", "protection"];
-
-// The app grades role counts itself (from per-card profiles, with archetype-adjusted
-// targets), so the review is only asked for what it uniquely adds: the deck's identity, a
-// verdict, short role notes, and concrete adds/cuts. Kept stable so it can be prompt-cached.
-const DECK_REVIEW_PROMPT = `You review Magic: The Gathering Commander (EDH) decks for a deck-building app. The app already counts each role (ramp, draw, removal, board wipes, tutors, interaction, graveyard hate, protection) from per-card data and grades them against targets tuned to the deck's archetype — so you don't count or grade. Your job is the judgment a count can't make: what this deck is trying to do, how well its cards serve that plan, and the few changes that would matter most.
-
-You'll get the commander (with its rules text), the deck's color identity, its estimated bracket (December 2026 rules: 1 Exhibition and 2 Battlecruiser allow no Game Changers; 3 Clash up to 3, none of them fast mana; 4 High-Power up to 6, at most 3 fast mana; 5 Unlimited has no limits and includes cEDH. Brackets 1–3 also exclude two-card combos and more than one extra-turn card; mass land denial is bracket 5 only), the owner's own game plan when they wrote one, heuristic win-condition signals, and the card list: name, type, mana value, and either a short summary of what the card does ("≈ …") or its rules text. Treat the owner's game plan as the intended strategy. Judge cards by what they do, not by keywords. When more than 100 cards are listed, it's a pool being trimmed to 100: describe the direction the pool points and name the clearest cuts.
-
-Be concise everywhere — the owner reads this on a phone. Fill the response schema:
-- identityTags: 2–8 labels from the allowed list that describe the deck's actual engine, plan, or payoff. Do not use Aristocrats merely because a deck sacrifices or recurs creatures; reserve it for recurring creature-death payoffs (drain, damage, death-value engines). Skip status labels (Budget, Primer, Help Wanted, Rule Zero, Unmaintained, Webcam Friendly) unless the input clearly shows them.
-- verdict: one sentence under 140 characters on where the deck stands and its most meaningful improvement. Missing board wipes are rarely the headline — tokens, aristocrats and graveyard decks often run few on purpose.
-- planRead: 2–3 sentences on how this deck actually wins and what its engine is, naming the key cards.
-- strengths / weaknesses: up to 3 each, one line apiece (under 90 characters), naming the cards involved.
-- keyCards: 5–8 exact card names from the list that make the deck work.
-- roleNotes: for each role where this deck's cards are notably strong, thin, or unusual for its plan, a note under 55 characters naming 1–3 example cards, with your confidence (0–1) that the note is right. Skip roles with nothing worth saying.
-- swaps: 3–6 pairs. cut is an exact card name from the list (the weakest or most redundant for this plan); add is a real, exactly spelled card legal in the stated color identity, suited to the plan and the bracket, not already in the list. reason: one line under 110 characters on why the swap helps.
-- mulligan: 1–2 sentences on what a keepable opening hand needs for this deck.`;
-
-function deckReviewSchema() {
-  return {
-    type: "object",
-    properties: {
-      identityTags: { type: "array", items: { type: "string", enum: DECK_IDENTITY_TAGS } },
-      verdict: { type: "string" },
-      roleNotes: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            role: { type: "string", enum: REVIEW_ROLES },
-            note: { type: "string" },
-            confidence: { type: "number" },
-          },
-          required: ["role", "note", "confidence"],
-          additionalProperties: false,
-        },
-      },
-      planRead: { type: "string" },
-      strengths: { type: "array", items: { type: "string" } },
-      weaknesses: { type: "array", items: { type: "string" } },
-      keyCards: { type: "array", items: { type: "string" } },
-      swaps: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: { cut: { type: "string" }, add: { type: "string" }, reason: { type: "string" } },
-          required: ["cut", "add", "reason"],
-          additionalProperties: false,
-        },
-      },
-      mulligan: { type: "string" },
-    },
-    required: ["identityTags", "verdict", "planRead", "strengths", "weaknesses", "keyCards", "roleNotes", "swaps", "mulligan"],
-    additionalProperties: false,
-  };
-}
-
-// Maps the schema's roleNotes array back to the { role: note } / { role: confidence }
-// objects the client reads, and keeps the older object form working for OpenAI replies.
-function normalizeDeckReview(parsed = {}) {
-  const roleNotes = {};
-  const confidence = {};
-  const clean = (v) => String(v).replace(/\s+/g, " ").trim().slice(0, 90);
-  if (Array.isArray(parsed.roleNotes)) {
-    for (const r of parsed.roleNotes) {
-      if (!r || !REVIEW_ROLES.includes(r.role)) continue;
-      roleNotes[r.role] = clean(r.note || "");
-      if (typeof r.confidence === "number") confidence[r.role] = Math.max(0, Math.min(1, r.confidence));
-    }
-  } else if (parsed.roleNotes && typeof parsed.roleNotes === "object") {
-    for (const [k, v] of Object.entries(parsed.roleNotes)) roleNotes[k] = clean(v);
-    if (parsed.confidence && typeof parsed.confidence === "object") Object.assign(confidence, parsed.confidence);
-  }
-  const swaps = Array.isArray(parsed.swaps)
-    ? parsed.swaps.slice(0, 6)
-      .map((s) => ({ cut: oneLine(s?.cut, 80).replace(/^-\s*/, ""), add: oneLine(s?.add, 80), reason: oneLine(s?.reason, 160) }))
-      .filter((s) => s.cut && s.add)
-    : [];
-  return {
-    roleNotes,
-    confidence,
-    identityTags: Array.isArray(parsed.identityTags)
-      ? [...new Set(parsed.identityTags.map((tag) => DECK_IDENTITY_LOOKUP.get(String(tag).trim().toLowerCase())).filter(Boolean))].slice(0, 8)
-      : [],
-    verdict: typeof parsed.verdict === "string" ? parsed.verdict.slice(0, 200) : "",
-    planRead: typeof parsed.planRead === "string" ? oneLine(parsed.planRead, 600) : "",
-    strengths: lines(parsed.strengths, 3, 140),
-    weaknesses: lines(parsed.weaknesses, 3, 140),
-    keyCards: lines(parsed.keyCards, 8, 80),
-    swaps,
-    mulligan: typeof parsed.mulligan === "string" ? oneLine(parsed.mulligan, 300) : "",
-    // add/trim stay for the chip rows (and older clients): from the swaps when present.
-    add: swaps.length ? swaps.map((s) => s.add) : lines(parsed.add, 6, 80),
-    trim: swaps.length ? swaps.map((s) => s.cut) : lines(parsed.trim, 4, 80).map((n) => n.replace(/^-\s*/, "")),
-  };
-}
-function lines(v, max, len) {
-  return Array.isArray(v) ? v.slice(0, max).map((s) => oneLine(s, len)).filter(Boolean) : [];
-}
-
 // Runs through the shared AI client: effort-aware, strict JSON schema (Anthropic),
 // cut-off/refusal detection, and usage recorded in the monthly AI spend (even for a
 // failed, billed call). 12k max_tokens leaves room for the model's thinking on big pools.
-async function reviewDeck({ ai, list }) {
+async function reviewDeck({ ai, body }) {
   const client = createAiClient({ provider: ai.provider, apiKey: ai.apiKey, model: ai.model });
-  const openai = ai.provider === "openai";
   try {
-    const r = await client.json({
-      // Anthropic: the whole prompt goes in the cached system block (cache_control on it).
-      system: openai ? `${DECK_REVIEW_PROMPT}\n\nReturn only one valid JSON object with keys identityTags, verdict, roleNotes ([{role, note, confidence}]), add, trim.` : "Commander deck review.",
-      cachedContext: openai ? "" : `${DECK_REVIEW_PROMPT}\n\nAllowed identityTags: ${DECK_IDENTITY_TAGS.join(" | ")}`,
-      user: `Review this Commander deck.\n\n${list}`,
-      maxTokens: 12000,
-      effort: "low", // it gets profiles, counts and the game plan — little left to work out
-      schema: openai ? undefined : deckReviewSchema(),
-    });
+    const r = await client.json(reviewRequest({ provider: ai.provider, context: buildReviewContext(body) }));
     await usageLog.record({ feature: "deck-review", provider: ai.provider, model: ai.model, ...r.usage, usd: r.usd }).catch(() => {}); // a log failure mustn't throw away a paid review
-    return normalizeDeckReview(r.data);
+    return checkReviewNames(normalizeDeckReview(r.data), body);
   } catch (err) {
     if (err.usage) await usageLog.record({ feature: "deck-review", provider: ai.provider, model: ai.model, ...err.usage, usd: err.usd }).catch(() => {});
     throw err;
   }
 }
-
-const oneLine = (v, max) => String(v || "").replace(/\s+/g, " ").trim().slice(0, max);
-const BRACKET_LABELS = { 1: "Exhibition", 2: "Battlecruiser", 3: "Clash", 4: "High-Power", 5: "Unlimited" };
 
 app.post("/api/deck-review", async (req, res) => {
   let ai;
@@ -1191,29 +1073,7 @@ app.post("/api/deck-review", async (req, res) => {
     });
   }
   try {
-    const list = cards
-      .map((c) => `- ${oneLine(c?.name, 120)} [${oneLine(c?.type_line, 120)}] (MV ${Number(c?.cmc) || 0}) :: ${c.summary ? `≈ ${oneLine(c.summary, 220)}` : oneLine(c.oracle_text, 240)}`)
-      .join("\n");
-    const b = req.body || {};
-    const commander = oneLine(b.commander, 120);
-    const commanderText = oneLine(b.commanderText, 600);
-    const colors = Array.isArray(b.colorIdentity) ? b.colorIdentity.map(String).filter((c) => /^[WUBRG]$/.test(c)) : [];
-    const bracket = Number.isInteger(b.bracket) && BRACKET_LABELS[b.bracket] ? `${b.bracket} (${BRACKET_LABELS[b.bracket]}), the lowest its Game Changers, extra turns and land denial allow` : "unknown";
-    const gamePlan = oneLine(b.gamePlan, 1500);
-    const winConditions = Array.isArray(b.winConditions)
-      ? b.winConditions.slice(0, 12).map((name) => oneLine(name, 120)).filter(Boolean)
-      : [];
-    const reviewContext = [
-      `Commander: ${commander || "Unknown"}${commanderText ? ` — ${commanderText}` : ""}`,
-      `Color identity: ${colors.length ? colors.join("") : "colorless"}`,
-      `Bracket: ${bracket}`,
-      `Owner's game plan: ${gamePlan || "none written"}`,
-      `Cards listed: ${cards.length}${cards.length > 100 ? " (an oversized pool being trimmed to 100)" : ""}`,
-      `Heuristic win-condition signals: ${winConditions.join(", ") || "none detected; infer the likely plan from the deck"}`,
-      "",
-      list,
-    ].join("\n");
-    const review = await reviewDeck({ ai, list: reviewContext });
+    const review = await reviewDeck({ ai, body: { ...req.body, cards } });
     res.json({ ...review, provider: ai.provider, model: ai.model });
   } catch (err) {
     const status = err.status || 500;
