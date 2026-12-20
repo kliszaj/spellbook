@@ -126,7 +126,8 @@ test("synergy links work without an AI key: lands left out, untagged cards count
       { oracle_id: "land", name: "Forest", type_line: "Basic Land — Forest" }, { oracle_id: "new", name: "Brand New", type_line: "Creature" }, null, { oracle_id: "x" }];
     const r = await (await json(srv.base, "/api/synergy", "POST", { cards, prepare: true, confirm: true })).json();
     assert.deepEqual([r.cards.length, r.missing, r.aiAvailable, r.needsConfirmation], [2, 1, false, false]);
-    assert.ok(r.cards[0].partners[0].text.includes("token"));
+    assert.equal(r.links.length, 1);
+    assert.ok(r.words[r.links[0][2]] && Array.isArray(r.themes));
     assert.deepEqual((await (await json(srv.base, "/api/synergy", "POST", {})).json()).cards, []);
   } finally { srv.stop(); }
 });

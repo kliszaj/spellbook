@@ -608,6 +608,43 @@
       if (!lo) return `up to ${fmtGapNum(hi)}`;
       return lo === hi ? fmtGapNum(lo) : `${fmtGapNum(lo)}–${fmtGapNum(hi)}`;
     }
+    // Checks that are off target but that no single kind of card fixes (the curve, the plan, too much of a role while
+    // the deck is under 100). Over 100 cards, "too many of X" is already part of the cut.
+    function otherChecks(items, gaps, total) {
+      const shown = new Set(gaps.map((g) => g.key));
+      return items.filter((it) => !it.pass && !shown.has(it.key) && !String(it.key).startsWith("source-") && !(total > 100 && it.status !== "low" && GAP_COPY[it.key]));
+    }
+    // The cards to keep on screen while a fix is open: the ones already offered stay in place, done or not, so nothing
+    // moves under your finger; new suggestions fill up the end. `isDone` says whether a card was added or cut.
+    function keepOffered(before, fresh, isDone, want) {
+      const byId = new Map(fresh.map((x) => [x.card.id, x]));
+      const out = before.map((x) => (isDone(x.card) ? x : byId.get(x.card.id))).filter(Boolean), have = new Set(out.map((x) => x.card.id));
+      let open = out.filter((x) => !isDone(x.card)).length;
+      for (const x of fresh) { if (open >= want) break; if (!have.has(x.card.id)) { out.push(x); open++; } }
+      return out;
+    }
+    // The one land change most worth making: a colour that is short, else basics that don't match the spells.
+    function manaAdvice({ sources, balance, basics }) {
+      const LAND = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" }, pct = (p) => `${Math.round(p * 100)}%`;
+      if (!sources.length) return { title: "No coloured mana needed.", text: "Any land works in this deck." };
+      const short = sources.filter((s) => s.status !== "ok").sort((a, b) => a.have / a.need - b.have / b.need)[0];
+      if (short) {
+        const n = Math.max(1, Math.ceil(short.need - short.have));
+        return { title: `Add ${n} more ${COLOUR_WORD[short.c]} source${n === 1 ? "" : "s"}.`, text: `You have ${fmtGapNum(short.have)} and need ${short.need}.` };
+      }
+      if (basics?.total) {
+        const diff = Object.keys(basics.have).map((c) => ({ c, n: basics.have[c] - (basics.split[c] || 0) })).sort((a, b) => b.n - a.n);
+        const from = diff[0], to = diff[diff.length - 1], n = Math.min(from.n, -to.n), src = sources.find((s) => s.c === from.c);
+        if (n > 0 && (!src || src.have - n >= src.need)) {
+          const b = balance.find((x) => x.c === from.c);
+          return {
+            title: `Swap ${n} ${LAND[from.c]} for ${n} ${LAND[to.c]}.`,
+            text: b && b.srcShare > b.pipShare ? `${COLOUR_WORD[from.c][0].toUpperCase()}${COLOUR_WORD[from.c].slice(1)} is ${pct(b.pipShare)} of your mana symbols but ${pct(b.srcShare)} of your land colours.` : "That fits what your spells cost better.",
+          };
+        }
+      }
+      return { title: "Your lands fit your spells.", text: "Every colour has enough sources." };
+    }
     // How many pictures an open chip shows: a couple more than it asks for, so there's a choice.
     function gapTileCount(gap) { return gap.kind === "cut" ? Math.max(gap.n + 2, 6) : Math.min(12, Math.max(gap.n + 2, 4)); }
     // Suggested adds, best first: cards you own, then by how often this commander's decks play
@@ -1474,7 +1511,11 @@
       // Reviews since the "full analysis" prompt carry paired swaps with reasons; older
       // cached reviews only have add/trim name lists.
       // The swaps are filled in by renderSwaps once the tab is open.
-      if (Array.isArray(data.swaps) && (data.swaps.length || data.planRead)) return `<div class="sw" id="da2-swaps"></div>${fullAnalysisHtml(data)}`;
+      if (Array.isArray(data.swaps) && (data.swaps.length || data.planRead)) {
+        const list = (title, xs) => (xs?.length ? `<section><h3>${title}</h3><ul>${xs.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></section>` : "");
+        const read = list("What works", data.strengths) + list("What doesn't", data.weaknesses);
+        return `${read ? `<div class="ai-read">${read}</div>` : ""}<div class="sw" id="da2-swaps"></div>${fullAnalysisHtml(data)}`;
+      }
       const add = Array.isArray(data.add) ? data.add : [];
       const trim = Array.isArray(data.trim) ? data.trim : [];
       const addChips = add.length ? add.map((n) => fixCardChip(n, "add")).join("") : `<span class="da2-chip muted">no clear adds</span>`;
@@ -1526,18 +1567,17 @@
     function swapsHtml() {
       const tile = (x, i, side) => {
         const card = x[side], what = side === "cut" ? "Cut" : "Add";
-        if (!card) return `<div class="gc-sk" role="status" aria-label="Finding ${escAttr(x.swap.add)}"></div>`;
-        return `<button type="button" class="gc-pick" data-swap-card="${i}:${side}" title="${escAttr(card.name)}" aria-label="${what} ${escAttr(card.name)}: show the card">
-          <span class="gc-art"><img src="${escAttr(artCropOf(card))}" alt="" loading="lazy" onerror="this.remove()"></span><span class="sw-sign ${side}" aria-hidden="true">${side === "cut" ? "−" : "+"}</span><b>${esc(frontFaceName(card.name))}</b>${side === "add" && x.owned ? "<small>You own it</small>" : ""}</button>`;
+        if (!card) return `<div class="fx-sk" role="status" aria-label="Finding ${escAttr(x.swap.add)}"></div>`;
+        return `<button type="button" class="dt-card ${side}" data-swap-card="${i}:${side}" aria-label="${what} ${escAttr(card.name)}: show the card"><img src="${escAttr(getCardImage(card))}" alt="" loading="lazy"></button>`;
       };
       const failed = swapLoad === "error" && swapShown.some((x) => x.state === "loading");
       const rows = swapShown.filter((x) => !(failed && x.state === "loading")).map((x) => {
         const i = swapShown.indexOf(x);
         return `<li class="sw-row${x.state === "done" ? " done" : ""}"><div class="sw-cards">${tile(x, i, "cut")}<span class="sw-arrow" aria-hidden="true">→</span>${tile(x, i, "add")}</div>
-          <div class="sw-text"><p>${esc(x.swap.reason)}</p>${x.state === "done" ? `<span class="sw-done">${icon("check")}Swapped</span>`
+          <div class="sw-text"><h4>${esc(frontFaceName(x.add?.name || x.swap.add))} for ${esc(frontFaceName(x.cut?.name || x.swap.cut))}</h4><p>${esc(x.swap.reason)}${x.owned ? ` <span class="own">You own it.</span>` : ""}</p>${x.state === "done" ? `<span class="sw-done">${icon("check")}Swapped</span>`
             : `<button type="button" class="gc-btn sw-go" data-swap-go="${i}" ${x.state === "ready" ? `aria-label="Swap ${escAttr(x.cut.name)} for ${escAttr(x.add.name)}"` : "disabled"}>Swap</button>`}</div></li>`;
       }).join("");
-      return `<div class="da-h">Swaps</div>
+      return `<h3>Suggested swaps</h3>
         ${rows ? `<ul class="sw-list">${rows}</ul>` : failed ? "" : `<p class="gc-why">No suggested swap fits the deck as it is now.</p>`}
         ${failed ? `<div class="gc-err" role="alert">Couldn't load the suggested cards.<button type="button" class="da2-hand-btn" data-swap-retry>Try again</button></div>` : ""}
         ${rows ? `<span class="gc-note">Cuts go to Candidates</span>` : ""}`;
@@ -1563,21 +1603,16 @@
       (dA.querySelector("[data-swap-go]:not(:disabled)") || $("#da-review-btn"))?.focus({ preventScroll: true });
       showToast(`Swapped ${frontFaceName(x.cut.name)} for ${frontFaceName(x.add.name)}`, { actionLabel: "Undo", ms: 7000, onAction: () => { set(false); renderSavedCards(); } });
     }
-    let daFullOpen = false; // keeps the Full analysis section open across re-renders
+    let daFullOpen = false; // keeps "More from this review" open across re-renders
     function fullAnalysisHtml(data) {
       if (!data.planRead) return "";
-      const list = (items) => items.map((t) => `<li>${esc(t)}</li>`).join("");
       const notes = Object.entries(data.roleNotes || {}).filter(([, n]) => n)
         .map(([k, n]) => `<li><b>${esc(AI_LABEL[k] || k)}</b> — ${esc(n)}</li>`).join("");
       const keyCards = (data.keyCards || []).map((n) => fixCardChip(n, "key")).join("");
       return `<details class="da2-full" id="da2-full"${daFullOpen ? " open" : ""}>
-        <summary>Full analysis</summary>
+        <summary>More from this review</summary>
         <div class="da2-full-body">
           <div class="da2-full-sec"><div class="da-h">How it wins</div><p>${esc(data.planRead)}</p></div>
-          <div class="da2-full-cols">
-            ${(data.strengths || []).length ? `<div class="da2-full-sec"><div class="da-h">Strengths</div><ul class="da2-full-list good">${list(data.strengths)}</ul></div>` : ""}
-            ${(data.weaknesses || []).length ? `<div class="da2-full-sec"><div class="da-h">Weaknesses</div><ul class="da2-full-list bad">${list(data.weaknesses)}</ul></div>` : ""}
-          </div>
           ${keyCards ? `<div class="da2-full-sec"><div class="da-h">Key cards <span class="da2-approx">· good ones to pin</span></div><div class="da2-role-cards">${keyCards}</div></div>` : ""}
           ${notes ? `<div class="da2-full-sec"><div class="da-h">Role notes</div><ul class="da2-full-list">${notes}</ul></div>` : ""}
           ${data.mulligan ? `<div class="da2-full-sec"><div class="da-h">Keep or mulligan</div><p>${esc(data.mulligan)}</p></div>` : ""}
@@ -1615,7 +1650,7 @@
         <div class="da2-role-cards">${cards || `<span class="da2-chip muted">No matches yet</span>`}${remaining > 0 ? `<span class="da2-chip muted">+${remaining} more</span>` : ""}</div>
         ${conditional ? `<div class="da2-role-key">Dashed cards are temporary, setup-dependent, or board-state dependent.</div>` : ""}`;
     }
-    // Role lines in Details → Targets open the cards behind their count (one at a time), and
+    // Role lines in What to fix ("Show every check") open the cards behind their count (one at a time), and
     // those cards open the card focus. daOpenRole keeps the list open across re-renders.
     function wireTargetRows() {
       const list = $("#da2-targets"), detail = $("#da2-role-detail");
@@ -1701,30 +1736,29 @@
       ["enchantment", "Enchantments"], ["planeswalker", "Planeswalkers"],
     ];
     const BASIC_NAMES = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
-    // Suggested basics: split the deck's current basics (or, with none, the lands it's short
-    // of its target) by colored-symbol share. Shows the current count where it differs.
-    function basicsSuggestionHtml(cards, folderId, sources, landTargetLo, landCount) {
-      if (!sources.length) return "";
+    // The deck's basics and how they'd be split by coloured-symbol share; with no basics, the lands it's short of its target.
+    function basicsPlan(cards, folderId, sources, landTargetLo, landCount) {
       const have = { W: 0, U: 0, B: 0, R: 0, G: 0 };
-      let basics = 0;
+      let total = 0;
       cards.forEach((c) => {
         const tl = c.type_line || "";
-        if (!/Basic/.test(tl) || !/Land/.test(tl)) return;
+        if (!/Basic/.test(tl) || !/Land/.test(tl)) return;
         const q = cardQty(folderId, c.id);
-        basics += q;
+        total += q;
         WUBRG.forEach((col) => { if (tl.includes(BASIC_NAMES[col])) have[col] += q; });
       });
-      const n = basics || Math.max(0, landTargetLo - landCount);
-      if (!n) return "";
-      const pips = {};
+      const n = total || Math.max(0, landTargetLo - landCount), pips = {};
       sources.forEach((s) => { pips[s.c] = s.pips; });
-      const split = suggestBasicSplit(pips, n);
+      return { total, n, have, split: sources.length && n ? suggestBasicSplit(pips, n) : {} };
+    }
+    function basicsSuggestionHtml({ total, n, have, split }, sources, landTargetLo) {
+      if (!sources.length || !n) return "";
       const parts = sources.filter((s) => split[s.c] || have[s.c]).map((s) => {
         const want = split[s.c] || 0;
-        const diff = basics && have[s.c] !== want ? ` <span class="da2-basic-have">(now ${have[s.c]})</span>` : "";
+        const diff = total && have[s.c] !== want ? ` <span class="da2-basic-have">(now ${have[s.c]})</span>` : "";
         return `<span class="da2-basic"><span class="da2-srcpip da2-sb-${s.c.toLowerCase()}">${MANA_SVG[s.c.toLowerCase()]}</span>${want} ${BASIC_NAMES[s.c]}${diff}</span>`;
       }).join("");
-      const lead = basics ? `Suggested split of your ${basics} basics` : `Suggested basics to reach ${landTargetLo} lands`;
+      const lead = total ? `Suggested split of your ${total} basics` : `Suggested basics to reach ${landTargetLo} lands`;
       return `<div class="da2-basics"><div class="da2-basics-lead" title="Split by how many mana symbols of each color your spells need.">${lead}</div><div class="da2-basics-line">${parts}</div></div>`;
     }
     // The plan the Plan checks judged, with the cards behind the count one tap away.
@@ -1761,51 +1795,35 @@
     let handState = null; // { hand: Card[], mulligans: number }
     let handStateSig = null;
 
-    function openingHandSectionHtml(odds, commander, { projected = false } = {}) {
-      const pct = (p) => Math.round(p * 100);
-      const toneLabel = { good: "Good odds", ok: "Borderline", bad: "Poor odds" };
-      const stat = (key, label, title = "") => {
-        const tone = oddsTone(key, odds[key]);
-        return `<div class="da2-hand-line"${title ? ` title="${escAttr(title)}"` : ""}><span>${label}</span><b class="da2-odds da2-odds-${tone}" title="${toneLabel[tone]}">${pct(odds[key])}%</b></div>`;
-      };
-      const commanderLine = (odds.commanderOnCurve != null && commander)
-        ? stat("commanderOnCurve", `${esc(frontFaceName(commander.name))} on curve (turn ${Math.round(commander.cmc || 0)})`, "Approximation — counts lands and ramp together; assumes each ramp piece gives one extra mana.")
-        : "";
-      const hand = handState?.hand || [];
-      const handHtml = hand.length ? `
-        ${handState.mulligans > 0 ? `<div class="da2-hand-mull">Mulligan ${handState.mulligans}: put ${handState.mulligans} card${handState.mulligans > 1 ? "s" : ""} on the bottom</div>` : ""}
-        <div class="da2-hand-cards">${hand.map((c) => `<button class="da2-hand-card" type="button" data-id="${esc(c.id)}" title="${esc(c.name)}"><img src="${getCardImage(c)}" alt="${esc(c.name)}" loading="lazy"></button>`).join("")}</div>
-        <div class="da2-hand-lands">${hand.filter(isLandCard).length} lands</div>` : "";
+    function openingHandSectionHtml(odds, { projected = false } = {}) {
+      const pct = (p) => `${Math.round(p * 100)}%`, hand = handState?.hand || [], lands = hand.filter(isLandCard).length;
       return `
-        <div class="da-h">Opening hand${projected ? ` <span class="da2-approx">· odds projected to a 99-card deck</span>` : ""}</div>
-        <div class="da2-hand-odds">
-          ${stat("landsIn7", "3+ lands in opening 7")}
-          ${stat("keepableLands", "2–5 lands (keepable)")}
-          ${stat("rampByT2", "Ramp by turn 2")}
-          ${commanderLine}
-        </div>
-        <div class="da2-hand-actions">
-          <button class="da2-hand-btn" type="button" id="da2-hand-sample">${hand.length ? "New hand" : "Sample hand"}</button>
-          <button class="da2-hand-btn" type="button" id="da2-hand-mulligan" ${hand.length ? "" : "disabled"}>Mulligan</button>
-        </div>
-        ${handHtml}`;
+        <h3>Opening hand</h3>
+        <p class="dt-sub">${hand.length ? `${lands} land${lands === 1 ? "" : "s"}.${handState.mulligans ? ` Mulligan ${handState.mulligans}: put ${handState.mulligans} card${handState.mulligans > 1 ? "s" : ""} on the bottom.` : ""}`
+          : `${pct(odds.keepableLands)} of hands have 2–5 lands, and ${pct(odds.rampByT2)} see ramp by turn 2.${projected ? " Judged as if the deck were already cut to 100." : ""}`}</p>
+        ${hand.length ? `<div class="da2-hand-cards">${hand.map((c) => `<button class="da2-hand-card" type="button" data-id="${escAttr(c.id)}" title="${escAttr(c.name)}"><img src="${escAttr(getCardImage(c))}" alt="${escAttr(c.name)}" loading="lazy"></button>`).join("")}</div>` : ""}
+        <div class="dt-acts">
+          <button class="${hand.length ? "dt-alt" : "gc-btn"}" type="button" id="da2-hand-sample">${hand.length ? "New hand" : "Draw a hand"}</button>
+          ${hand.length ? `<button class="dt-alt" type="button" id="da2-hand-mulligan">Mulligan</button>` : ""}
+          <button class="dt-alt" type="button" data-gf-open>Goldfish this deck</button>
+        </div>`;
     }
 
-    function renderOpeningHandSection(library, odds, commander, opts = {}) {
+    function renderOpeningHandSection(library, odds, opts = {}) {
       const section = $("#da2-opening-hand");
       if (!section) return;
       if (!library.length) { section.hidden = true; section.innerHTML = ""; return; }
       section.hidden = false;
-      section.innerHTML = openingHandSectionHtml(odds, commander, opts);
-      const redraw = () => renderOpeningHandSection(library, odds, commander, opts);
+      section.innerHTML = openingHandSectionHtml(odds, opts);
+      const redraw = (id) => { renderOpeningHandSection(library, odds, opts); $(id)?.focus({ preventScroll: true }); };
       $("#da2-hand-sample").addEventListener("click", () => {
         handState = { hand: drawRandom(library, 7), mulligans: 0 };
-        redraw();
+        redraw("#da2-hand-sample");
       });
-      $("#da2-hand-mulligan").addEventListener("click", () => {
+      $("#da2-hand-mulligan")?.addEventListener("click", () => {
         if (!handState) return;
         handState = { hand: drawRandom(library, 7), mulligans: handState.mulligans + 1 };
-        redraw();
+        redraw("#da2-hand-mulligan");
       });
       section.querySelectorAll(".da2-hand-card").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2440,21 +2458,26 @@
       if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-af-tg],[data-af-step]")) { e.preventDefault(); e.target.click(); }
     });
 
-    // ═══ Gap chips, the open chip's cards, and Details ═══════════════════
+    // ═══ Gap chips and the Details panel ═════════════════════════════════
     // What's open, per deck. Full re-renders (profiles or EDHREC arriving, an edit) keep it.
     let daDeckId = null;
-    let daOpenGap = null;   // key of the open chip
     let daDetails = null;   // open Details tab, or null
-    let daPicks = new Map(); // gap key -> { ids: Set, touched } of ticked cards
+    let daOpenGap = null;   // key of the fix that is open in What to fix
+    let daOffered = new Map(); // gap key -> the cards offered while that fix is open
+    let daLastGap = null;   // { gap, at }: the open fix, so it stays in place once it's on target
+    let daAllChecks = false, daManaMore = false; // the two "show more" sections
+    let daTurnsOpen = new Set(); // turns whose full card list is showing
+    let daTurnsPaint = null; // redraws the turns from the last simulation, so the numbers don't move
     let gapCtx = null;      // { deck, folderId, commander, colors, gaps, trim, items, total, swaps }
-    const DA_TABS = [["targets", "Targets"], ["mana", "Mana"], ["plan", "Game plan"], ["synergy", "Synergy"], ["goldfish", "Goldfish"], ["ai", "AI review"]];
+    const DA_TABS = [["fix", "What to fix"], ["mana", "Mana and draws"], ["synergy", "Synergy"], ["ai", "AI review"]];
+    function resetDeckPanel(folderId) { daDeckId = folderId; daDetails = daOpenGap = daLastGap = null; daOffered = new Map(); daAllChecks = false; }
 
     function gapChipsHtml(gaps, items) {
-      const chip = (g) => `<button type="button" class="gc-chip" data-gap="${g.key}" aria-expanded="${g.kind === "mana" ? daDetails === "mana" : daOpenGap === g.key}" aria-controls="${g.kind === "mana" ? "gc-details" : "gc-tray"}">${esc(g.label)}${g.n ? ` <b>${g.kind === "cut" ? "−" : "+"}${g.n}</b>` : ""}</button>`;
+      const chip = (g) => `<button type="button" class="gc-chip" data-gap="${g.key}" aria-controls="gc-details">${esc(g.label)}${g.n ? ` <b>${g.kind === "cut" ? "−" : "+"}${g.n}</b>` : ""}</button>`;
       const t = targetCount(items), all = t.ok === t.all;
       return `${gaps.map(chip).join("")}
-        <button type="button" class="gc-chip gc-ok${all ? " all" : ""}" data-details="targets" aria-expanded="${daDetails === "targets"}" aria-controls="gc-details">${icon("check")}${all ? "Every target met" : `${t.ok} of ${t.all} on target`}</button>
-        <button type="button" class="gc-more" data-details="" aria-expanded="${Boolean(daDetails)}" aria-controls="gc-details">Details${icon("chevron-down")}</button>`;
+        <button type="button" class="gc-chip gc-ok${all ? " all" : ""}" data-details="checks" aria-controls="gc-details">${icon("check")}${all ? "Every target met" : `${t.ok} of ${t.all} on target`}</button>
+        <button type="button" class="gc-more" data-details="" aria-controls="gc-details">Details${icon("chevron-down")}</button>`;
     }
 
     // ── Cards for an "add" chip ─────────────────────────────────────────
@@ -2523,7 +2546,7 @@
       if (!pool) {
         pool = { status: "loading", list: [] };
         gapPools.set(key, pool);
-        loadGapPool(gap, ctx).then((list) => { pool.status = "ready"; pool.list = list; }, () => { pool.status = "error"; }).then(() => renderGapTray());
+        loadGapPool(gap, ctx).then((list) => { pool.status = "ready"; pool.list = list; }, () => { pool.status = "error"; }).then(() => renderFixes());
       }
       return pool;
     }
@@ -2563,51 +2586,71 @@
       const uris = card.image_uris || card.card_faces?.[0]?.image_uris;
       return uris ? cachedImg(uris.art_crop || (uris.normal || "").replace("/normal/", "/art_crop/")) || "" : "";
     }
-    const gapGoLabel = (gap, n) => `${gap.kind === "cut" ? "Cut" : "Add"} ${n ? `${n} ` : ""}card${n === 1 ? "" : "s"}`;
-    let gapShown = []; // the cards in the open chip, in order
+    let gapShown = []; // the cards in the open fix, in order
+    const gapDone = (gap, ctx) => (card) => (gap.kind === "cut" ? isMaybe(ctx.folderId, card.id) : cardFolders(card.id).includes(ctx.folderId) && !isMaybe(ctx.folderId, card.id));
     function gapTrayHtml(gap, ctx) {
-      const { status, cards } = gapSuggestions(gap, ctx);
-      const cut = gap.kind === "cut";
-      gapShown = cards.slice(0, gapTileCount(gap));
-      let picks = daPicks.get(gap.key);
-      if (!picks) daPicks.set(gap.key, picks = { ids: new Set(), touched: false });
-      // The suggested number is ticked until you change something; after that only cards that left the list drop out.
-      if (!picks.touched) picks.ids = new Set(gapShown.slice(0, gap.n).map((x) => x.card.id));
-      else [...picks.ids].forEach((id) => { if (!gapShown.some((x) => x.card.id === id)) picks.ids.delete(id); });
-      const search = cut ? "" : `<button type="button" class="gc-link" data-gap-search>Search for others</button>`;
-      const extra = gap.key === "fill" ? `<button type="button" class="gc-link" data-gap-autofill>Autofill the rest</button><button type="button" class="gc-link" id="gc-staples" data-gap-staples>Add staples</button>` : "";
-      const head = `<h3>${esc(gap.title)}</h3><p class="gc-why">${esc(cut ? cutReason(gap, gapShown, ctx) : gap.key === "fill" && !ctx.commander ? "The most-played cards in your colours that you don't have in yet." : gap.why)}</p>`;
-      if (status === "loading") return `${head}<div class="gc-picks" role="status" aria-label="Finding cards">${Array.from({ length: 4 }, () => `<div class="gc-sk"></div>`).join("")}</div>`;
-      if (status === "error") return `${head}<div class="gc-err" role="alert">Couldn't load suggestions.<button type="button" class="da2-hand-btn" data-gap-retry>Try again</button></div><div class="gc-go">${search}${extra}</div>`;
-      if (!gapShown.length) return `${head}<p class="gc-why">${cut ? "Nothing left to suggest. Pinned cards and your commander are never offered." : "You've used every suggestion here."}</p><div class="gc-go">${search}${extra}</div>`;
-      return `${head}
-        <div class="gc-picks" role="group" aria-label="${escAttr(gap.title)}">${gapShown.map((x) => `<button type="button" class="gc-pick" data-pick="${escAttr(x.card.id)}" aria-pressed="${picks.ids.has(x.card.id)}" title="${escAttr(`${x.card.name}: ${x.why}`)}">
-          <span class="gc-art"><img src="${escAttr(artCropOf(x.card))}" alt="" loading="lazy" onerror="this.remove()"></span><span class="gc-tick">${icon("check")}</span><b>${esc(frontFaceName(x.card.name))}</b>${x.owned && !cut ? `<small>You own it</small>` : ""}</button>`).join("")}</div>
-        <div class="gc-go"><button type="button" class="gc-btn" data-gap-go ${picks.ids.size ? "" : "disabled"}>${gapGoLabel(gap, picks.ids.size)}</button>${search}${extra}${cut ? `<span class="gc-note">Cuts go to Candidates</span>` : ""}</div>`;
+      const { status, cards } = gapSuggestions(gap, ctx), cut = gap.kind === "cut", done = gapDone(gap, ctx);
+      gapShown = keepOffered(daOffered.get(gap.key) || [], cards, done, gap.met ? 0 : gapTileCount(gap));
+      daOffered.set(gap.key, gapShown);
+      const open = gapShown.filter((x) => !done(x.card)).length, n = Math.min(gap.n, open);
+      const extra = `${cut ? "" : `<button type="button" class="gc-link" data-gap-search>Search for others</button>`}${gap.key === "fill" ? `<button type="button" class="gc-link" data-gap-autofill>Autofill the rest</button><button type="button" class="gc-link" id="gc-staples" data-gap-staples>Add staples</button>` : ""}`;
+      const foot = (go = "") => (go || extra ? `<div class="dt-acts">${go}${extra}${cut ? `<span class="gc-note">Cuts go to Candidates</span>` : ""}</div>` : "");
+      if (!gapShown.length && status === "loading") return `<div class="gc-picks" role="status" aria-label="Finding cards">${Array.from({ length: 4 }, () => `<div class="fx-sk"></div>`).join("")}</div>`;
+      if (!gapShown.length && status === "error") return `<div class="gc-err" role="alert">Couldn't load suggestions.<button type="button" class="dt-alt" data-gap-retry>Try again</button></div>${foot()}`;
+      if (!gapShown.length) return `<p class="dt-sub">${cut ? "Nothing left to suggest. Pinned cards and your commander are never offered." : "You've used every suggestion here."}</p>${foot()}`;
+      const verb = cut ? "Cut" : "Add";
+      const tile = (x) => {
+        const on = done(x.card), name = escAttr(x.card.name), price = priceNum(x.card);
+        return `<div class="fx-card${on ? " on" : ""}">
+          <button type="button" class="dt-card" data-pick="${escAttr(x.card.id)}" aria-label="Show ${name}"><img src="${escAttr(getCardImage(x.card))}" alt="" loading="lazy"></button>
+          <b>${esc(frontFaceName(x.card.name))}</b>
+          <p>${esc(x.why)}${cut ? "" : x.owned ? ` · <span class="own">you own it</span>` : price ? ` · €${price.toFixed(2)}` : ""}</p>
+          <button type="button" class="${on ? "dt-alt" : "gc-btn"}" data-gap-one="${escAttr(x.card.id)}" aria-pressed="${on}" aria-label="${verb} ${name}"${cut && gap.met && !on ? " disabled" : ""}>${on ? `${icon("check")}${cut ? "Cut" : "Added"}` : verb}</button></div>`;
+      };
+      return `${cut ? `<p class="dt-sub fx-why">${esc(cutReason(gap, gapShown, ctx))}</p>` : ""}
+        <div class="gc-picks">${gapShown.map(tile).join("")}</div>
+        ${foot(!gap.met && n > 1 ? `<button type="button" class="dt-alt" data-gap-go>${verb} the first ${n}</button>` : "")}`;
     }
-    const currentGap = () => gapCtx?.gaps.find((g) => g.key === daOpenGap) || null;
-    function renderGapTray() {
-      const el = $("#gc-tray");
-      if (!el || !gapCtx || gapCtx.folderId !== state.activeFolder) return;
-      const gap = currentGap();
-      if (!gap) daOpenGap = null;
-      el.hidden = !gap;
-      const left = el.querySelector(".gc-picks")?.scrollLeft || 0;
-      el.innerHTML = gap ? gapTrayHtml(gap, gapCtx) : "";
-      const row = el.querySelector(".gc-picks");
-      if (row) row.scrollLeft = left;
+    // The open fix. Once it's on target it is no longer a gap, but it stays open so you can see and undo what you did.
+    const currentGap = () => gapCtx?.gaps.find((g) => g.key === daOpenGap) || (daOpenGap && daLastGap?.gap.key === daOpenGap ? { ...daLastGap.gap, n: 0, met: true } : null);
+    const countWord = (n) => ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][n] || String(n);
+    function fixesHtml(ctx) {
+      const { gaps, items, total } = ctx, others = otherChecks(items, gaps, total), open = currentGap(), left = gaps.length + others.length;
+      const at = gaps.findIndex((g) => g.key === daOpenGap);
+      if (at >= 0) daLastGap = { gap: gaps[at], at };
+      const rows = gaps.slice();
+      if (open?.met) rows.splice(Math.min(daLastGap.at, rows.length), 0, open);
+      const count = (g) => { const it = items.find((x) => x.key === g.key); return `${esc(it ? it.valueLabel : total)} / ${fmtGapNum(g.want)}`; };
+      const row = (g) => {
+        if (g.kind === "mana") return `<section class="fx"><button type="button" class="fx-head" data-go-tab="mana"><b>${esc(g.label)}</b><span>See which lands to change in Mana and draws.</span><em aria-hidden="true">›</em></button></section>`;
+        const on = g.key === daOpenGap, why = g.kind === "cut" ? (g.key === "cut" ? "A Commander deck is exactly 100 cards." : g.why) : g.key === "fill" && !ctx.commander ? "The most-played cards in your colours that you don't have in yet." : g.why;
+        return `<section class="fx${on ? " open" : ""}${g.met ? " done" : ""}">
+          <button type="button" class="fx-head" data-need="${g.key}" aria-expanded="${on}"><b>${esc(g.met ? `${g.label}: on target` : g.title)}</b><span>${esc(why)}</span><em>${count(g)}</em></button>
+          ${on ? `<div class="fx-body">${gapTrayHtml(g, ctx)}</div>` : ""}</section>`;
+      };
+      const both = ["interaction", "removal"].every((k) => gaps.some((g) => g.key === k && g.kind === "add"));
+      return `<h2>${left ? `${countWord(left)} thing${left === 1 ? "" : "s"} to fix` : "Every target is met"}</h2>
+        ${both ? `<p class="dt-sub">Instant removal counts towards two of these at once, so start there.</p>` : ""}
+        <div class="fx-list">${rows.map(row).join("")}${others.map((it) => `<section class="fx"><div class="fx-head"><b>${esc(it.key === "curve" ? "Average mana value" : it.label)}</b><span>${esc(it.note || (it.status === "low" ? "Lower than this deck wants." : "Higher than this deck wants."))}</span><em>${esc(it.valueLabel)} / ${targetRange(it.lo || 0, it.hi)}</em></div></section>`).join("")}</div>`;
     }
-    // Show one thing at a time: an open chip, a Details tab, or neither.
-    function openGap(key) { daOpenGap = key; daDetails = null; syncDeckPanel(); }
+    function renderFixes() {
+      const el = $("#fx-needs");
+      if (!el || !gapCtx || gapCtx.folderId !== state.activeFolder || daDetails !== "fix") return;
+      if (!currentGap()) daOpenGap = null;
+      keepPanelPlace(() => { el.innerHTML = fixesHtml(gapCtx); });
+    }
+    const firstFix = () => gapCtx?.gaps.find((g) => g.kind !== "mana")?.key || null;
+    function openGap(key) {
+      if (key !== daOpenGap) daOffered.delete(key); // opened afresh: cards you already added drop out
+      daOpenGap = key;
+      daDetails = "fix";
+      syncDeckPanel();
+    }
     // @testable synergy begin
     // Which cards work together (/api/synergy). Nothing is sent until the Synergy tab is open. Cards nobody has
     // tagged yet are read by the AI: a few on their own, more than the server's limit only after a click.
-    let syn = null; // { sig, phase: "loading" | "tagging" | "ready", data, error, confirm, open }
+    let syn = null; // { sig, phase: "loading" | "tagging" | "ready", data, error, confirm, theme, me, last, more }
     const synCount = (n, what = "card") => `${n} ${what}${n === 1 ? "" : "s"}`;
-    function synergyLists(cards) {
-      const top = cards.filter((c) => c.count && c.extra > 0).slice(0, 8), used = new Set(top.map((c) => c.id));
-      return { top, few: cards.filter((c) => !used.has(c.id)).sort((a, b) => a.count - b.count || a.extra - b.extra).slice(0, 8) };
-    }
     function synergyStatusHtml(st) {
       const d = st.data, go = (label, confirm) => ` <button type="button" class="da2-chip muted cta" data-syn-go="${confirm ? "confirm" : "auto"}">${label}</button>`;
       if (st.phase === "loading") return "Finding the links…";
@@ -2619,28 +2662,64 @@
       const price = d.estimate?.usd != null ? ` (≈ $${d.estimate.usd.toFixed(2)})` : "";
       return `${some}${go(`${d.needsConfirmation ? "Read" : "Try"} ${d.missing === 1 ? "it" : "them"}${d.needsConfirmation ? "" : " again"}${price}`, true)}`;
     }
+    const synCard = (id) => daCurveCtx?.cards.find((c) => cardOracleId(c) === id) || null;
+    // "Krenko makes creature tokens; Impact Tremors rewards having many creatures."
+    function synWhy(d, a, b) {
+      const at = (id) => d.cards.findIndex((c) => c.id === id), i = at(a), j = at(b), l = d.links.find(([x, y]) => (x === i && y === j) || (x === j && y === i));
+      return l ? `${d.cards[l[0]].name} ${d.words[l[2]][0]}; ${d.cards[l[1]].name} ${d.words[l[2]][1]}.` : "";
+    }
+    function synPartners(d, id) {
+      const i = d.cards.findIndex((c) => c.id === id);
+      return new Set(d.links.filter((l) => l[0] === i || l[1] === i).map((l) => d.cards[l[0] === i ? l[1] : l[0]].id));
+    }
+    function synHeadline(themes) {
+      const t = themes.slice(0, 3).map((x) => x.plan);
+      return t.length ? `Built on ${t.length > 1 ? `${t.slice(0, -1).join(", ")} and ${t[t.length - 1]}` : t[0]}` : "No theme stands out yet";
+    }
+    // One side of a theme is thin when the other has at least half as many cards again.
+    const synThin = (t) => (t.supply.length * 1.5 <= t.use.length ? `Only ${t.supply.length} supply it` : t.use.length * 1.5 <= t.supply.length ? `Only ${t.use.length} use it` : "");
     function synergyHtml(st) {
       if (!st) return "";
-      const status = synergyStatusHtml(st), cards = st.data?.cards || [];
-      const row = (c) => `<details class="syn-card" data-syn-id="${escAttr(c.id)}"${st.open === c.id ? " open" : ""}>
-          <summary><span class="syn-name">${esc(c.name)}</span><span class="syn-n">${c.count ? `works with ${c.count}` : "no links"}</span></summary>
-          <div class="syn-body">
-            ${c.partners.length ? `<ul>${c.partners.map((p) => `<li><button type="button" class="syn-open" data-syn-card="${escAttr(p.name)}">${esc(p.name)}</button><span>${esc(p.text)}</span></li>`).join("")}</ul>` : "<p>Nothing else in the deck is linked to this card. It may still earn its place by itself.</p>"}
-            ${c.count > c.partners.length ? `<p>And ${c.count - c.partners.length} more.</p>` : ""}
-            <button type="button" class="syn-open" data-syn-card="${escAttr(c.name)}">Show ${esc(c.name)}</button>
-          </div>
-        </details>`;
-      const list = (title, note, xs) => (xs.length ? `<section><div class="da-h">${title}</div><p class="da2-vsub">${note}</p>${xs.map(row).join("")}</section>` : "");
-      const { top, few } = synergyLists(cards);
-      return `<div class="da2-vsub" id="syn-status" role="status"${status ? "" : " hidden"}>${status}</div>
-        ${cards.length ? `<div class="syn-grid">${list("Holding it together", "These work with more of the deck than most cards would.", top)}${list("Fewest links", "Staples like removal and mana often land here, so this isn't a cut list.", few)}</div>` : st.phase === "ready" && !status ? `<p class="da2-vsub">No cards to compare yet.</p>` : ""}`;
+      const status = synergyStatusHtml(st), d = st.data, line = `<div class="dt-sub" id="syn-status" role="status"${status ? "" : " hidden"}>${status}</div>`;
+      if (!d?.cards.length) return `${line}${st.phase === "ready" && !status ? `<p class="dt-sub">No cards to compare yet.</p>` : ""}`;
+      const row = (ids, side) => `<div class="syn-row">${ids.map((id, i) => { const name = d.cards.find((c) => c.id === id)?.name || "", card = synCard(id);
+        return `<button type="button" class="dt-card" data-syn-pick="${escAttr(id)}" data-syn-at="${side}${i}" aria-label="${escAttr(name)}" aria-pressed="false">${card ? `<img src="${escAttr(getCardImage(card))}" alt="" loading="lazy">` : `<span>${esc(name)}</span>`}</button>`; }).join("")}</div>`;
+      const why = `<div class="syn-why" id="syn-why" role="status"></div>`, t = d.themes[st.theme] || d.themes[0];
+      if (!t) return `${line}<h2>${synHeadline([])}</h2><p class="dt-sub">No plan has enough cards behind it. These are all your cards.</p>${why}${row(d.cards.map((c) => c.id), "a")}`;
+      const used = new Set(d.themes.flatMap((x) => [...x.supply, ...x.use])), rest = d.cards.filter((c) => !used.has(c.id)).map((c) => c.id);
+      return `${line}<h2>${esc(synHeadline(d.themes))}</h2>
+        <div class="syn-themes" role="group" aria-label="Themes">${d.themes.map((x, i) => { const thin = synThin(x); return `<button type="button" data-syn-theme="${i}" aria-pressed="${x === t}"><b>${esc(x.title)}</b><span${thin ? ` class="thin"` : ""}>${thin || synCount(new Set([...x.supply, ...x.use]).size)}</span></button>`; }).join("")}</div>
+        <div class="syn-flow"><section><h3>${t.supply.length} ${esc(t.supplyText)}</h3>${row(t.supply, "s")}</section><div class="syn-arrow" aria-hidden="true">→</div><section><h3>${t.use.length} ${esc(t.useText)}</h3>${row(t.use, "u")}</section></div>
+        ${why}
+        ${rest.length ? `<details class="dt-more" data-syn-more${st.more ? " open" : ""}><summary>${synCount(rest.length)} outside these themes</summary><p class="dt-sub">Mana, removal and card draw often land here, so this isn't a cut list.</p>${row(rest, "r")}</details>` : ""}`;
+    }
+    // Lights up what the pressed card works with, without redrawing the pictures.
+    function markSynergy(pane) {
+      const d = syn?.data, box = pane.querySelector("#syn-why");
+      if (!d || !box) return;
+      if (!d.cards.some((c) => c.id === syn.me)) syn.me = syn.last = null;
+      const me = syn.me, mates = me ? synPartners(d, me) : new Set(), shown = new Set(), name = (id) => d.cards.find((c) => c.id === id).name;
+      pane.classList.toggle("lit", Boolean(me));
+      pane.querySelectorAll("[data-syn-pick]").forEach((b) => {
+        const id = b.dataset.synPick, on = mates.has(id);
+        b.classList.toggle("on", on); b.classList.toggle("me", id === me); b.setAttribute("aria-pressed", String(id === me));
+        if (on && !b.closest("details:not([open])")) shown.add(id);
+      });
+      const open = syn.last || me, text = !me ? "Press a card to see what it works with."
+        : syn.last ? esc(synWhy(d, me, syn.last))
+        : mates.size ? `<b>${esc(name(me))}</b> works with ${synCount(mates.size)}${shown.size < mates.size ? `, ${shown.size} of them shown here` : ""}. Press a lit one to see why.`
+        : `<b>${esc(name(me))}</b> isn't linked to anything else here. It may still earn its place by itself.`;
+      box.innerHTML = `<p>${text}</p>${me ? `<button type="button" class="gc-link" data-syn-card="${escAttr(name(open))}">Show ${esc(name(open))}</button><button type="button" class="gc-link" data-syn-clear>Clear</button>` : ""}`;
+    }
+    function pressSynergy(id) {
+      const linked = syn.me && syn.me !== id && synPartners(syn.data, syn.me).has(id);
+      if (linked) syn.last = id; else { syn.me = syn.me === id ? null : id; syn.last = null; }
+      markSynergy($("#da2-synergy"));
     }
     function paintSynergy() {
-      const pane = $("#da2-pane-synergy");
+      const pane = $("#da2-synergy");
       if (!pane) return;
-      const a = document.activeElement, id = pane.contains(a) ? a.closest("[data-syn-id]")?.dataset.synId : null;
-      pane.innerHTML = synergyHtml(syn);
-      if (id) pane.querySelector(`[data-syn-id="${CSS.escape(id)}"] summary`)?.focus({ preventScroll: true });
+      keepPanelPlace(() => { pane.innerHTML = synergyHtml(syn); markSynergy(pane); });
     }
     // One request. An answer for a deck that has changed, or isn't open any more, is dropped.
     async function askSynergy(sig, cards, { prepare, confirm = false }) {
@@ -2662,7 +2741,7 @@
       const { folderId, cards: all } = daCurveCtx, sig = deckProfilesSig(folderId, all), cards = nonBasicCards(all);
       if (syn?.sig === sig && !retry) return;
       if (syn?.sig !== sig) {
-        syn = { sig, phase: "loading", data: null, error: null, confirm: false, open: null };
+        syn = { sig, phase: "loading", data: null, error: null, confirm: false, theme: 0, me: null, last: null, more: false };
         paintSynergy();
       } else if (syn.phase !== "ready") return;
       if (retry && syn.data) { await tagSynergy(sig, cards, retry === "confirm"); return; }
@@ -2674,31 +2753,37 @@
     }
     // @testable synergy end
     dA.addEventListener("click", (e) => {
-      const go = e.target.closest("[data-syn-go]"), card = e.target.closest("[data-syn-card]");
+      const at = (k) => e.target.closest(`[data-syn-${k}]`), go = at("go"), card = at("card"), pick = at("pick"), theme = at("theme");
       if (go) ensureSynergy(go.dataset.synGo);
       else if (card) openCardByName(card.dataset.synCard);
+      else if (pick) pressSynergy(pick.dataset.synPick);
+      else if (theme) { syn.theme = Number(theme.dataset.synTheme); syn.me = syn.last = null; paintSynergy(); }
+      else if (at("clear")) { const back = syn.me; syn.me = syn.last = null; markSynergy($("#da2-synergy")); dA.querySelector(`[data-syn-pick="${CSS.escape(back)}"]`)?.focus({ preventScroll: true }); }
     });
-    // "toggle" doesn't bubble, so listen in the capture phase; remembers the open card across repaints.
+    // "toggle" doesn't bubble, so listen in the capture phase; remembers what is open across repaints.
     dA.addEventListener("toggle", (e) => {
-      const id = e.target.dataset?.synId;
-      if (!id || !syn) return;
-      if (e.target.open) {
-        syn.open = id;
-        dA.querySelectorAll(".syn-card[open]").forEach((d) => { if (d !== e.target) d.open = false; });
-      } else if (syn.open === id) syn.open = null;
+      if (e.target.id === "mn-more") daManaMore = e.target.open;
+      else if (e.target.dataset?.synMore !== undefined && syn) syn.more = e.target.open;
     }, true);
 
-    function openDetails(tab) { daDetails = tab; daOpenGap = null; syncDeckPanel(); }
+    function openDetails(tab) {
+      daDetails = tab;
+      if (tab === "fix" && !currentGap()) daOpenGap = firstFix();
+      syncDeckPanel();
+    }
     function syncDeckPanel() {
-      renderGapTray();
-      renderSwaps();
-      dA.querySelectorAll("[data-gap]").forEach((b) => { if (b.classList.contains("gc-chip")) b.setAttribute("aria-expanded", String(b.dataset.gap === "colours" ? daDetails === "mana" : b.dataset.gap === daOpenGap)); });
-      dA.querySelectorAll("[data-details]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.details ? b.dataset.details === daDetails : Boolean(daDetails))));
+      const fix = daDetails === "fix";
+      dA.querySelectorAll(".gc-chip[data-gap]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.gap === "colours" ? daDetails === "mana" : fix && b.dataset.gap === daOpenGap)));
+      dA.querySelectorAll("[data-details]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.details === "checks" ? fix && daAllChecks : Boolean(daDetails))));
       const box = $("#gc-details");
       if (!box) return;
       box.hidden = !daDetails;
       box.querySelectorAll("[data-da-tab]").forEach((b) => { const on = b.dataset.daTab === daDetails; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
       box.querySelectorAll(".da2-pane").forEach((p) => { p.hidden = p.dataset.pane !== daDetails; });
+      const checks = $("#fx-checks"), more = box.querySelector("[data-all-checks]");
+      if (checks && more) { checks.hidden = !daAllChecks; more.setAttribute("aria-expanded", String(daAllChecks)); more.textContent = `${daAllChecks ? "Hide" : "Show"} every check`; }
+      renderFixes();
+      renderSwaps();
       if (daDetails === "synergy") ensureSynergy();
     }
     // Chips belong to the deck and its Candidates; the one-card cutter has its own list.
@@ -2706,50 +2791,51 @@
     // A full repaint replaces every element, so put the keyboard focus and sideways scroll back.
     function keepPanelPlace(paint) {
       const a = dA.contains(document.activeElement) ? document.activeElement : null;
-      const at = a && ["gap", "details", "pick", "daTab", "roleKey", "swapGo", "swapCard"].filter((k) => a.dataset[k] !== undefined).map((k) => `[data-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}="${CSS.escape(a.dataset[k])}"]`)[0];
+      const at = a && ["gap", "details", "need", "gapOne", "gapGo", "pick", "daTab", "allChecks", "roleKey", "swapGo", "swapCard", "synTheme", "synAt"].filter((k) => a.dataset[k] !== undefined).map((k) => `[data-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}="${CSS.escape(a.dataset[k])}"]`)[0];
       const scroll = [".gc-row", ".gc-picks", ".da2-tabs"].map((s) => [s, dA.querySelector(s)?.scrollLeft || 0]);
       paint();
       scroll.forEach(([s, x]) => { const el = dA.querySelector(s); if (el && x) el.scrollLeft = x; });
-      if (at) dA.querySelector(`button${at}`)?.focus({ preventScroll: true });
+      if (at && !dA.contains(document.activeElement)) dA.querySelector(`button${at}`)?.focus({ preventScroll: true });
     }
 
-    function applyGap() {
-      const gap = currentGap(), ctx = gapCtx;
-      if (!gap) return;
-      const ids = daPicks.get(gap.key)?.ids || new Set();
-      const cards = gapShown.filter((x) => ids.has(x.card.id)).map((x) => x.card);
-      if (!cards.length) return;
-      const cut = gap.kind === "cut", folderId = ctx.folderId;
-      const set = (on) => cards.forEach((c) => (cut ? setMaybe(folderId, c.id, on) : setCardFolder(c, folderId, on)));
-      daPicks.delete(gap.key);
+    // Adds or cuts cards from the open fix, or puts one back.
+    function actOnGap(cards, on = true) {
+      const gap = currentGap(), { folderId } = gapCtx;
+      if (!gap || !cards.length) return;
+      const cut = gap.kind === "cut", set = (v) => cards.forEach((c) => (cut ? setMaybe(folderId, c.id, v) : setCardFolder(c, folderId, v)));
       hideCardPreview();
-      set(true);
+      set(on);
       renderSavedCards();
-      (dA.querySelector("[data-gap-go]") || dA.querySelector(".gc-chip"))?.focus({ preventScroll: true });
-      const n = `${cards.length} card${cards.length === 1 ? "" : "s"}`;
-      showToast(cut ? `Moved ${n} to Candidates` : `Added ${n}`, { actionLabel: "Undo", ms: 7000, onAction: () => { set(false); renderSavedCards(); } });
+      if (!on) return;
+      const what = cards.length === 1 ? frontFaceName(cards[0].name) : `${cards.length} cards`;
+      showToast(cut ? `Moved ${what} to Candidates` : `Added ${what}`, { actionLabel: "Undo", ms: 7000, onAction: () => { set(false); renderSavedCards(); } });
     }
     dA.addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b || !gapCtx) return;
       const d = b.dataset, has = (k) => d[k] !== undefined, { deck, commander, colors } = gapCtx;
+      const toTab = (tab) => { openDetails(tab); dA.querySelector(`[data-da-tab="${tab}"]`)?.focus({ preventScroll: true }); };
+      const close = () => { daDetails = null; syncDeckPanel(); };
       if (b.classList.contains("gc-chip") && has("gap")) {
-        if (d.gap === "colours") openDetails(daDetails === "mana" ? null : "mana");
-        else openGap(daOpenGap === d.gap ? null : d.gap);
-      } else if (has("details")) openDetails(d.details ? (daDetails === d.details ? null : d.details) : daDetails ? null : "targets");
-      else if (has("daTab")) openDetails(d.daTab);
-      else if (has("pick")) {
-        const gap = currentGap(), picks = gap && daPicks.get(gap.key);
-        if (!picks) return;
-        picks.touched = true;
-        const on = !picks.ids.has(d.pick);
-        if (on) picks.ids.add(d.pick); else picks.ids.delete(d.pick);
-        b.setAttribute("aria-pressed", String(on));
-        const go = dA.querySelector("[data-gap-go]");
-        go.disabled = !picks.ids.size;
-        go.textContent = gapGoLabel(gap, picks.ids.size);
-      } else if (has("gapGo")) applyGap();
-      else if (has("gapRetry")) { const gap = currentGap(); if (gap) { gapPools.delete(gapPoolKey(gap, gapCtx)); renderGapTray(); } }
+        if (b.getAttribute("aria-expanded") === "true") close();
+        else if (d.gap === "colours") openDetails("mana");
+        else openGap(d.gap);
+      } else if (has("details")) {
+        if (b.getAttribute("aria-expanded") === "true") close();
+        else { if (d.details === "checks") daAllChecks = true; openDetails("fix"); }
+      } else if (has("daTab")) openDetails(d.daTab);
+      else if (has("goTab")) toTab(d.goTab);
+      else if (has("allChecks")) { daAllChecks = !daAllChecks; syncDeckPanel(); }
+      else if (has("need")) openGap(daOpenGap === d.need ? null : d.need);
+      else if (has("pick")) { const card = pickCard(e); if (card) showDetail(card); }
+      else if (has("gapOne")) {
+        const gap = currentGap(), card = gapShown.find((x) => x.card.id === d.gapOne)?.card;
+        if (gap && card) actOnGap([card], !gapDone(gap, gapCtx)(card));
+      } else if (has("gapGo")) {
+        const gap = currentGap(), done = gap && gapDone(gap, gapCtx);
+        if (gap) actOnGap(gapShown.filter((x) => !done(x.card)).slice(0, gap.n).map((x) => x.card));
+      } else if (has("gfOpen")) { if (deck) openGoldfish(deck); }
+      else if (has("gapRetry")) { const gap = currentGap(); if (gap) { gapPools.delete(gapPoolKey(gap, gapCtx)); renderFixes(); } }
       else if (has("gapSearch")) { const gap = currentGap(); if (gap) guidedSearch(deck, { role: gap.key, label: gap.label, want: gap.want, query: `${gapQuery(gap.key)} id<=${colors.join("").toLowerCase() || "c"}` }); }
       else if (has("gapAutofill")) openAutofill(deck, commander);
       else if (has("gapStaples")) addStaplesToDeck(deck, commander);
@@ -2758,12 +2844,12 @@
       else if (has("swapCard")) { const card = pickCard(e); if (card) showDetail(card); }
     });
     dA.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && (daOpenGap || daDetails)) {
+      if (e.key === "Escape" && daDetails) {
         e.preventDefault(); e.stopPropagation();
-        const back = daOpenGap ? `[data-gap="${daOpenGap}"]` : `[data-details=""]`;
         hideCardPreview();
-        openGap(null);
-        dA.querySelector(`button${back}`)?.focus();
+        daDetails = null;
+        syncDeckPanel();
+        dA.querySelector(`button[data-details=""]`)?.focus();
       } else if (["ArrowLeft", "ArrowRight"].includes(e.key) && e.target.matches("[data-da-tab]")) {
         e.preventDefault(); e.stopPropagation();
         const i = DA_TABS.findIndex(([k]) => k === daDetails);
@@ -2773,8 +2859,9 @@
     });
     // The whole card on hover, and its menu (or details) on right-click or long-press.
     const pickCard = (e) => {
-      const b = e.target.closest?.("[data-pick], [data-swap-card]");
+      const b = e.target.closest?.("[data-pick], [data-swap-card], [data-syn-pick]");
       if (!b) return null;
+      if (b.dataset.synPick) return synCard(b.dataset.synPick);
       if (b.dataset.pick) return gapShown.find((x) => x.card.id === b.dataset.pick)?.card;
       const [i, side] = b.dataset.swapCard.split(":");
       return swapShown[i]?.[side];
@@ -2787,10 +2874,10 @@
       e.preventDefault(); e.stopPropagation();
       hideCardPreview();
       const side = e.target.closest("[data-swap-card]")?.dataset.swapCard;
-      if (side ? side.endsWith(":cut") : currentGap()?.kind === "cut") openCardContextMenu(card, e.clientX, e.clientY); else showDetail(card);
+      if (side ? side.endsWith(":cut") : e.target.closest("[data-syn-pick]") || currentGap()?.kind === "cut") openCardContextMenu(card, e.clientX, e.clientY); else showDetail(card);
     });
 
-    // ── Details: Targets ────────────────────────────────────────────────
+    // ── What to fix: every check ────────────────────────────────────────────────
     // Every check as one line with a meter. Role lines open the cards behind the count.
     function targetsHtml(items) {
       return `<div class="tg">${items.map((it) => {

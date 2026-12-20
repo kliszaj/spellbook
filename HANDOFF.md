@@ -175,18 +175,26 @@ The panel (`#deck-analysis`, always on from `ANALYSIS_MIN_CARDS`) is three thing
 
 - **Gap chips** (`.gc-row`): `deckGaps(items, total)` turns failing `computeGrade` checks into
   chips, in order. Pure and tested, with the rest of the analysis helpers.
-- **The open chip's cards** (`#gc-tray`, `renderGapTray`): cuts come from `trimSuggested` /
-  `trimCandidates`; adds from `gapPool` (EDHREC cards confirmed by Scryfall's `otag:`, then
-  popular cards), loaded when a chip is first opened. `applyGap` cuts or adds in bulk.
-- **Details** (`#gc-details`, `DA_TABS`): Targets, Mana, Game plan, Synergy, Goldfish, AI review. Every
-  pane is rendered and the tabs only show or hide them. `openDetails(tab)` opens one.
+- **Details** (`#gc-details`, `DA_TABS`): What to fix, Mana and draws, Synergy, AI review. Every pane
+  is rendered and the tabs only show or hide them. `openDetails(tab)` opens one. A chip is a
+  shortcut: `openGap(key)` opens What to fix with that need open.
+- **What to fix** (`#fx-needs`, `renderFixes`): one row per gap, plus `otherChecks` (failing checks no
+  card swap covers). Cuts come from `trimSuggested` / `trimCandidates`; adds from `gapPool` (EDHREC
+  cards confirmed by Scryfall's `otag:`, then popular cards), loaded when a need is first opened.
+  `keepOffered` keeps cards in place after they're added, and a need that reaches its target stays
+  open (`daLastGap`). `actOnGap` adds, cuts or undoes.
+- **Mana and draws** (`turnsHtml` in `08-build.js`): five turns from `simulateTurns`, and the tip from
+  `manaAdvice`.
 
-State lives in `daOpenGap`, `daDetails` and `daPicks`, kept across re-renders and reset per deck.
+State lives in `daDetails`, `daOpenGap`, `daOffered` and `daLastGap`, kept across re-renders and reset
+per deck by `resetDeckPanel`.
 The AI review appears in one place, `aiReviewHtml`, and is cached per deck in `localStorage`
 (`deck_reviews`). Its key cards are `.da2-card-chip`s; clicking one opens the card.
 
-**Synergy** (`synergyHtml` / `ensureSynergy`, `POST /api/synergy`) shows links between cards and
-deliberately has no score. `lib/synergy.js` links a card that gives a tag to one that wants it.
+**Synergy** (`synergyHtml` / `ensureSynergy`, `POST /api/synergy`) shows the deck's themes
+and the links between cards, and deliberately has no score. `lib/synergy.js` links a card that gives
+a tag to one that wants it; `map()` returns the links and up to four themes (`THEMES`), each needing
+real numbers on both sides and more users than a typical deck has.
 Tags come from `lib/synergy-cards.json` (tagged by hand), `lib/synergy-ai-tags.json` (tagged by
 Sonnet 5.5), then `data/card-tags.json` (the app's AI, `lib/card-tags.js`). A score against random
 decks was built and failed its fair test: 9 of 15 unseen precons with AI tags, 12 needed. Only two

@@ -1345,7 +1345,7 @@ app.post("/api/synergy", async (req, res) => {
     const prepared = req.body?.prepare ? await cardTags.prepare(cards, { confirm: Boolean(req.body?.confirm) }) : null;
     const { profiles, missing, estimate, aiAvailable, skipped } = await cardTags.lookup(cards);
     const tagged = cards.filter((c) => profiles[oracleIdOf(c)]).map((c) => prepareCard(cardFacts(c), profiles[oracleIdOf(c)]));
-    res.json({ cards: synergy.links(tagged), missing: missing.length, skipped, aiAvailable, estimate, needsConfirmation: Boolean(prepared?.needsConfirmation) });
+    res.json({ ...synergy.map(tagged), missing: missing.length, skipped, aiAvailable, estimate, needsConfirmation: Boolean(prepared?.needsConfirmation) });
   } catch (err) {
     res.status(500).json({ error: err.message || "Couldn't work out the links" });
   }

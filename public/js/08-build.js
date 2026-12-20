@@ -415,9 +415,9 @@
       }
     }
 
-    // Playtest tab: turns 1–5 simulator (runs in the browser, free). Lands carry their
+    // Mana and draws: turns 1–5, simulated (runs in the browser, free). Lands carry their
     // colours and whether they enter tapped; cheap spells carry their colour needs.
-    function renderSimSection(library, roleDetails, commander, colors) {
+    function renderSimSection(library, roleDetails, commander, colors, odds) {
       const el = $("#da2-sim");
       if (!el) return;
       const rampNames = new Set((roleDetails.ramp?.cards || []).map((c) => c.name));
@@ -440,36 +440,48 @@
         });
       const mv = commander ? Math.round(commander.cmc || 0) : 0;
       const r = simulateTurns({ library: lib, commanderMv: mv, trials: 4000, spells });
-      const pct = (p) => `${Math.round(p * 100)}%`;
-      const maxMana = Math.max(1, ...r.avgMana);
-      const bars = r.avgMana.map((m, i) => `<div class="sim-col"><span class="sim-val">${m.toFixed(1)}</span><i style="height:${(m / maxMana) * 100}%"></i><span class="sim-x">T${i + 1}</span></div>`).join("");
-      const stat = (label, value, tone, title) => `<div class="da2-hand-line"${title ? ` title="${escAttr(title)}"` : ""}><span>${label}</span><b class="da2-odds da2-odds-${tone}">${value}</b></div>`;
-      const cmdLines = commander && r.commanderOnCurve != null
-        ? stat(`${esc(frontFaceName(commander.name))} on turn ${mv}`, pct(r.commanderOnCurve), oddsTone("commanderOnCurve", r.commanderOnCurve))
-          + (r.commanderByNext != null ? stat(`…or by turn ${mv + 1}`, pct(r.commanderByNext), oddsTone("commanderOnCurve", r.commanderByNext)) : "")
-        : "";
-      // Per colour: a source by turn 2, two sources by turn 3 (for double-pip spells).
-      const doubles = new Set(spells.flatMap((s) => Object.entries(s.req).filter(([, n]) => n >= 2).map(([c]) => c)));
-      const colorTone = (p, good, ok) => (p >= good ? "good" : p >= ok ? "ok" : "bad");
-      const colorCells = colors.filter((c) => spells.some((s) => s.req[c]) || doubles.has(c)).map((c) => `
-        <div class="sim-color">
-          <span class="da2-srcpip da2-sb-${c.toLowerCase()}">${MANA_SVG[c.toLowerCase()]}</span>
-          <span>by T2 <b class="da2-odds da2-odds-${colorTone(r.colorByT2[c], 0.8, 0.65)}">${pct(r.colorByT2[c])}</b></span>
-          ${doubles.has(c) ? `<span>${c}${c} by T3 <b class="da2-odds da2-odds-${colorTone(r.doubleByT3[c], 0.6, 0.45)}">${pct(r.doubleByT3[c])}</b></span>` : ""}
-        </div>`).join("");
-      el.innerHTML = `
-        <div class="da-h">Turns 1–5 · ${r.trials.toLocaleString()} simulated games</div>
-        <div class="sim-chart" aria-label="Average mana available per turn">${bars}</div>
-        <div class="sim-cap">Average mana available each turn (lands + ramp; tapped lands count from the next turn)</div>
-        <div class="da2-hand-odds">
-          ${r.spellsOnCurve != null ? stat("Cheap spells castable on curve (right colours)", pct(r.spellsOnCurve), r.spellsOnCurve >= 0.7 ? "good" : r.spellsOnCurve >= 0.55 ? "ok" : "bad", "Your 1–3 mana spells: the chance you have enough mana of the right colours on the turn matching their mana value.") : ""}
-          ${cmdLines}
-          ${stat("Missed a land drop by turn 4", pct(r.missedDrop), r.missedDrop <= 0.47 ? "good" : r.missedDrop <= 0.6 ? "ok" : "bad", "Lower is better. A typical 37-land deck misses one in about 44% of games.")}
-          ${stat("Lands in play on turn 5", r.avgLandsT5.toFixed(1), r.avgLandsT5 >= 3.8 ? "good" : r.avgLandsT5 >= 3.4 ? "ok" : "bad", "A typical 37-land deck averages about 3.9.")}
-        </div>
-        ${colorCells ? `<div class="da-h" style="margin-top:12px">Colours in time</div><div class="sim-colors">${colorCells}</div>` : ""}
-        <div class="sim-note">Plays a land each turn when it can (untapped first) and casts ramp cheapest-first; each ramp piece adds one colourless mana from the next turn. Shocklands count as untapped. No mulligans.</div>`;
+      daTurnsPaint = () => { const at = $("#da2-sim"); if (at) at.innerHTML = turnsHtml(r, { library, commander, mv, colors, spells, odds }); };
+      daTurnsPaint();
     }
+    // Each turn: the mana you can expect, what it can pay for, and the odds that matter then.
+    function turnsHtml(r, { library, commander, mv, colors, spells, odds }) {
+      const pct = (p) => `${Math.round(p * 100)}%`, bad = (tone) => (tone === "bad" ? ` class="low"` : "");
+      const pip = (c) => `<span class="da2-srcpip da2-sb-${c.toLowerCase()}" aria-hidden="true">${MANA_SVG[c.toLowerCase()]}</span>`;
+      const cards = [...new Map(library.filter((c) => !playableAsLand(c)).map((c) => [c.id, c])).values()].sort((a, b) => a.name.localeCompare(b.name));
+      const doubles = colors.filter((c) => spells.some((s) => s.req[c] >= 2)), name = commander ? esc(frontFaceName(commander.name)) : "";
+      const each = (list, values, good, word) => list.map((c) => `<span class="mn-col" title="${word} ${COLOUR_WORD[c]}">${pip(c)}<b${values[c] < good ? ` class="low"` : ""}>${pct(values[c])}</b></span>`).join("");
+      const marks = { 1: [], 2: [], 3: [], 4: [], 5: [] }, add = (t, html) => marks[t]?.push(html);
+      if (commander && r.commanderOnCurve != null) add(mv, `<b${bad(oddsTone("commanderOnCurve", r.commanderOnCurve))}>${pct(r.commanderOnCurve)}</b> chance to cast ${name}`);
+      if (commander && r.commanderByNext != null) add(mv + 1, `<b${bad(oddsTone("commanderOnCurve", r.commanderByNext))}>${pct(r.commanderByNext)}</b> chance you could cast ${name} by now`);
+      add(1, `<b${bad(oddsTone("keepableLands", odds.keepableLands))}>${pct(odds.keepableLands)}</b> of opening hands have 2–5 lands`);
+      if (colors.length) add(2, `${each(colors, r.colorByT2, 0.65, "Chance of having")}<br>chance of having each colour`);
+      if (doubles.length) add(3, `${each(doubles, r.doubleByT3, 0.45, "Chance of two sources of")}<br>chance of having two of a colour`);
+      add(4, `<b${r.missedDrop > 0.6 ? ` class="low"` : ""}>${pct(1 - r.missedDrop)}</b> of games hit every land drop so far`);
+      add(5, `<b${r.avgLandsT5 < 3.4 ? ` class="low"` : ""}>${r.avgLandsT5.toFixed(1)}</b> lands in play on average`);
+      const turn = (m, i) => {
+        const t = i + 1, at = cards.filter((c) => Math.max(1, Math.round(c.cmc || 0)) === t), all = daTurnsOpen.has(t), more = at.length > 6 && !all;
+        const art = (c) => `<button type="button" class="mn-art" data-mana-card="${escAttr(c.id)}" aria-label="Show ${escAttr(c.name)}" title="${escAttr(c.name)}"><img src="${escAttr(artCropOf(c))}" alt="" loading="lazy"></button>`;
+        return `<section class="mn-turn">
+          <div class="mn-mana"><h3>Turn ${t}</h3><b>${m.toFixed(1)}</b><span>mana</span></div>
+          <div class="mn-pips" aria-hidden="true">${Array.from({ length: Math.max(t, Math.round(m)) }, (_, j) => `<i${j < Math.round(m) ? ` class="on"` : ""}></i>`).join("")}</div>
+          <div class="mn-cards"><p>${at.length} card${at.length === 1 ? " costs" : "s cost"} ${t}${t === 1 ? " or less" : ""}</p>
+            <div class="mn-arts">${(more ? at.slice(0, 5) : at).map(art).join("")}${at.length > 6 ? `<button type="button" class="mn-art mn-plus" data-mana-turn="${t}" aria-label="${more ? `Show all ${at.length}` : "Show fewer"}">${more ? `+${at.length - 5}` : "−"}</button>` : ""}</div></div>
+          <div class="mn-marks">${marks[t].map((x) => `<p>${x}</p>`).join("")}</div></section>`;
+      };
+      return `<h2>Your first five turns</h2>
+        <p class="dt-sub">The mana you can expect each turn, from ${r.trials.toLocaleString()} simulated games, and what it can pay for.${r.spellsOnCurve != null ? ` You can cast ${pct(r.spellsOnCurve)} of your 1–3 mana spells on time, in the right colours.` : ""}</p>
+        <div class="mn-time">${r.avgMana.map(turn).join("")}</div>`;
+    }
+    dA.addEventListener("click", (e) => {
+      const card = e.target.closest("[data-mana-card]"), more = e.target.closest("[data-mana-turn]");
+      if (card) { const c = state.savedCards.find((x) => x.id === card.dataset.manaCard); if (c) showDetail(c); }
+      else if (more) {
+        const t = Number(more.dataset.manaTurn);
+        if (!daTurnsOpen.delete(t)) daTurnsOpen.add(t);
+        daTurnsPaint?.();
+        dA.querySelector(`[data-mana-turn="${t}"]`)?.focus({ preventScroll: true });
+      }
+    });
 
     function renderDeckAnalysis(deck, cards) {
       if (!cards.length) { dA.style.display = "none"; dA.innerHTML = ""; hideDeckProgress(); return; }
@@ -494,7 +506,7 @@
       // The sample hand survives incidental re-renders (AI profile loads, grade recompute)
       // but resets once the deck itself changes — same signature the review cache keys on.
       if (handStateSig !== sig) { handState = null; handStateSig = sig; daOpenRole = null; }
-      if (daDeckId !== folderId) { daDeckId = folderId; daOpenGap = null; daDetails = null; daPicks = new Map(); }
+      if (daDeckId !== folderId) { resetDeckPanel(folderId); daTurnsOpen = new Set(); }
       const reviewEntry = deckReviewCache[folderId];
       const validEntry = reviewEntry && typeof reviewEntry.sig === "string" && reviewEntry.sig.startsWith(`${DECK_REVIEW_CACHE_VERSION}|`) ? reviewEntry : null;
       const cached = validEntry ? validEntry.data : null;
@@ -543,41 +555,45 @@
       };
       gapCtx = { deck, folderId, commander, colors, gaps, trim: trimCtx, items: grade.items, total: s.total, swaps: Array.isArray(cached?.swaps) ? cached.swaps : [] };
       const pane = (k, html) => `<div class="da2-pane" id="da2-pane-${k}" role="tabpanel" aria-labelledby="da2-tab-${k}" data-pane="${k}" hidden>${html}</div>`;
-      const basics = basicsSuggestionHtml(cards, folderId, sources, profile.landTarget[0], s.lands);
+      const basics = basicsPlan(cards, folderId, sources, profile.landTarget[0], s.lands), advice = manaAdvice({ sources, balance: cb.balance, basics });
       keepPanelPlace(() => { dA.innerHTML = `
         <div class="gc-row" role="group" aria-label="What to fix">${gapChipsHtml(gaps, grade.items)}</div>
-        <section class="gc-tray" id="gc-tray" aria-live="polite" hidden></section>
         <section class="gc-tray gc-details" id="gc-details" aria-label="Details" hidden>
-          <div class="da2-tabs" role="tablist" aria-label="Details">${DA_TABS.map(([k, label]) => `<button type="button" class="da2-tab" role="tab" id="da2-tab-${k}" data-da-tab="${k}" aria-controls="da2-pane-${k}">${label}</button>`).join("")}</div>
-          ${pane("targets", `
-            <div id="da2-targets">${targetsHtml(grade.items)}</div>
-            <div class="da2-role-detail" id="da2-role-detail" hidden></div>
+          <div class="da2-tabs" role="tablist" aria-label="Details">${DA_TABS.map(([k, label]) => `<button type="button" class="da2-tab" role="tab" id="da2-tab-${k}" data-da-tab="${k}" aria-controls="da2-pane-${k}">${label}${k === "fix" && gaps.length ? ` <span class="da2-tab-n">${gaps.length}</span>` : ""}</button>`).join("")}</div>
+          ${pane("fix", `
+            <div id="fx-needs"></div>
+            <div><button type="button" class="gc-link" data-all-checks aria-controls="fx-checks">Show every check</button>
+              <div id="fx-checks" hidden>
+                <div id="da2-targets">${targetsHtml(grade.items)}</div>
+                <div class="da2-role-detail" id="da2-role-detail" hidden></div>
+              </div></div>
             ${daProfileLineHtml(folderId)}`)}
           ${pane("mana", `
-            <div class="mana-grid">
-              <div class="mana-col">
-                <div class="da2-mana-card" id="da2-curve-wrap">${deckCurveBlockHtml(daCurveCtx)}</div>
-                ${basics}
-              </div>
-              <div class="mana-col">
-                <div><div class="da-h">Colours</div>${colorsTableHtml(sources, cb.balance)}</div>
-                <div class="mana-swaps" id="da2-land-swaps"></div>
-              </div>
-            </div>`)}
-          ${pane("plan", `
-            ${planLineHtml(plan)}
-            <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
-            <div class="da2-wc-line" id="da2-bracket">Working out the bracket…</div>
-            <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>`)}
-          ${pane("synergy", synergyHtml(syn))}
-          ${pane("goldfish", `
-            <section class="gf-entry"><p>Play the deck turn by turn against an empty table, or run 500 games.</p><button class="gf-open-btn" type="button" id="gf-open-btn">Goldfish this deck</button></section>
+            <section id="da2-sim"></section>
+            <p class="mn-tip"><b>${esc(advice.title)}</b> ${esc(advice.text)}</p>
             <section id="da2-opening-hand" hidden></section>
-            <section id="da2-sim"></section>`)}
-          ${pane("ai", aiReviewHtml({ cached, reviewing, stale: staleReview, count: cards.length, identityTags }))}
-        </section>`; syncDeckPanel(); });
+            <details class="dt-more" id="mn-more"${daManaMore ? " open" : ""}><summary>Colours, costs and land swaps</summary>
+              <div class="mana-grid">
+                <div class="mana-col">
+                  <div class="da2-mana-card" id="da2-curve-wrap">${deckCurveBlockHtml(daCurveCtx)}</div>
+                  ${basicsSuggestionHtml(basics, sources, profile.landTarget[0])}
+                </div>
+                <div class="mana-col">
+                  <div><div class="da-h">Colours</div>${colorsTableHtml(sources, cb.balance)}</div>
+                  <div class="mana-swaps" id="da2-land-swaps"></div>
+                </div>
+              </div></details>`)}
+          ${pane("synergy", `
+            <div id="da2-synergy">${synergyHtml(syn)}</div>
+            <div class="syn-foot">
+              ${planLineHtml(plan)}
+              <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
+              <div class="da2-wc-line" id="da2-bracket">Working out the bracket…</div>
+              <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>
+            </div>`)}
+          ${pane("ai", aiReviewHtml({ cached, reviewing, stale: staleReview, count: deckMainTotal(folderId), identityTags }))}
+        </section>`; if (syn) markSynergy($("#da2-synergy")); syncDeckPanel(); });
       showDeckPanel();
-      $("#gf-open-btn")?.addEventListener("click", () => { if (deck) openGoldfish(deck); });
       const fixWrapEl = $("#da2-fix-wrap");
       fixWrapEl?.addEventListener("click", (e) => {
         const chip = e.target.closest(".da2-card-chip");
@@ -603,18 +619,22 @@
         // A >100-card pool is judged as if already trimmed: same ratios, 99-card library.
         const N = library.length;
         const odds = openingHandOdds({ N: Math.min(N, 99), lands: projectTo99(s.lands, N), ramp: projectTo99(ramp, N), commanderMv: commander ? (commander.cmc || 0) : undefined });
-        renderOpeningHandSection(library, odds, commander, { projected: N > 99 });
-        renderSimSection(library, roleDetails, commander, colors);
+        renderOpeningHandSection(library, odds, { projected: N > 99 });
+        renderSimSection(library, roleDetails, commander, colors, odds);
         renderLandSwaps(folderId, cards, colors, cb.lands, cb.balance);
       }
     }
 
-    // The only place the AI review lives: one button, then everything it returned.
+    // The only place the AI review lives: the verdict, what works and what doesn't, the swaps, then the rest.
     function aiReviewHtml({ cached, reviewing, stale, count, identityTags }) {
-      return `${cached?.verdict ? `<div class="da2-vhead" id="da2-verdict">${esc(cached.verdict)}</div>` : ""}
+      const go = `<button type="button" class="${cached ? "dt-alt" : "gc-btn"}" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Reviewing…" : cached ? "Review again" : "Review this deck"}</span></button>`;
+      return `<h2 id="da2-verdict">${cached?.verdict ? esc(cached.verdict) : "Get a second opinion on the whole deck"}</h2>
         ${deckIdentityHtml(identityTags, Boolean(cached))}
-        <div class="da2-fix-wrap" id="da2-fix-wrap">${reviewing ? `<div class="da2-vsub" role="status">Reading ${count} cards…</div>` : cached ? fixRowsHtml(cached) : `<div class="da2-vsub">A written read of the whole deck, with swaps and the reason for each.</div>`}</div>
-        <div class="gc-go"><button type="button" class="da-review-btn" id="da-review-btn" ${reviewing ? "disabled" : ""}>${ICON_SPARKLE}<span class="da-review-label">${reviewing ? "Reviewing…" : cached ? "Run again" : "Run AI review"}</span></button>${stale && !reviewing ? `<span class="gc-note">The deck has changed since this review.</span>` : ""}</div>`;
+        ${!cached && !reviewing ? `<p class="dt-sub">The AI reads all ${count} cards and your game plan, then suggests swaps with a reason for each.</p>` : ""}
+        ${reviewing ? `<div class="ai-wait" role="status"><p>Reading ${count} cards…</p><i></i><i></i><i></i></div>` : ""}
+        <div class="da2-fix-wrap" id="da2-fix-wrap">${cached ? fixRowsHtml(cached) : ""}</div>
+        <div class="gc-err" id="da-review-err" role="alert"></div>
+        <div class="dt-acts">${go}${stale && !reviewing ? `<span class="gc-note">The deck has changed since this review.</span>` : ""}</div>`;
     }
 
     // `daReviewInFlight` guards this against a second paid request while one is already
@@ -680,16 +700,9 @@
       }
       if (state.activeFolder !== folderId) return; // deck switched while this was in flight
       if (err) {
-        // No cached data to build a full re-render from — patch the current DOM directly,
-        // re-queried now so this never lands in an element replaced while awaiting above.
-        const btn = $("#da-review-btn");
-        const fixWrap = $("#da2-fix-wrap");
-        if (btn) {
-          btn.disabled = false;
-          const l = btn.querySelector(".da-review-label");
-          if (l) l.textContent = deckReviewCache[folderId] ? "Run again" : "Run AI review";
-        }
-        if (fixWrap) fixWrap.innerHTML = `<div class="da2-fix"><span class="da2-chip trim">${esc(err.message || "Analysis failed")}</span></div>`;
+        rerenderDeckAnalysisIfActive(folderId); // an earlier review stays on screen
+        const el = $("#da-review-err");
+        if (el) el.textContent = err.message || "The review failed.";
       } else {
         rerenderDeckAnalysisIfActive(folderId); // full repaint: new grade/chips/verdict/fix rows/identity tags
       }

@@ -48,12 +48,33 @@ test("too few cards in the deck's colours gives no comparison", () => {
   const r = createScorer(pool).score(deck, ["U"]);
   assert.deepEqual([r.random, r.beats, r.verdict], [null, null, null]);
 });
-test("links lists each card's partners once, strongest first, with a reason", () => {
+test("map: each linked pair once, strongest reason, with its wording", () => {
   const [maker, other, payoff] = [card("Sorcery", ["token"]), card("Creature", ["token", "etb"]), card("Enchantment", [], ["token!", "etb"])];
-  const r = createScorer(pool).links([maker, other, payoff, card("Artifact")], 1);
-  assert.deepEqual([r[0].name, r[0].count, r[0].partners.length], [payoff.name, 2, 1]);
-  assert.match(r[0].partners[0].text, /makes creature tokens; .* rewards having many creatures$/);
-  assert.equal(r.find((c) => c.count === 0).partners.length, 0);
+  const r = createScorer(pool).map([maker, other, payoff, card("Artifact")]), at = (c) => r.cards.findIndex((x) => x.id === c.id);
+  assert.equal(r.cards.length, 4);
+  assert.deepEqual(r.links.map((l) => l.join()).sort(), [[at(maker), at(payoff), "token"].join(), [at(other), at(payoff), "token"].join()].sort());
+  assert.deepEqual(r.words, { token: TAGS.token });
+});
+test("map: a theme needs real numbers on both sides, beyond what any deck has", () => {
+  const s = createScorer(pool), many = (n, ...a) => Array.from({ length: n }, () => card(...a));
+  const r = s.map([...many(8, "Sorcery", ["token"]), ...many(6, "Enchantment", [], ["token!"]), ...many(6, "Artifact")]);
+  assert.deepEqual(r.themes.map((t) => [t.title, t.plan, t.supply.length, t.use.length]), [["Creature tokens", "creature tokens", 8, 6]]);
+  assert.deepEqual(s.map([...many(2, "Sorcery", ["token"]), ...many(6, "Enchantment", [], ["token!"])]).themes, []);
+  const drawing = createScorer(many(100, "Sorcery", ["draw"], ["draw!"])); // a pool where everything draws
+  assert.deepEqual(drawing.map(many(20, "Sorcery", ["draw"], ["draw!"])).themes, []);
+});
+test("map: a kind of creature is its own theme; one the deck only has as tokens joins the tokens", () => {
+  const s = createScorer(pool), many = (n, ...a) => Array.from({ length: n }, () => card(...a));
+  assert.deepEqual(s.map([...many(9, "Creature — Elf"), ...many(5, "Enchantment", [], ["Elf!"])]).themes.map((t) => [t.title, t.plan]), [["Elf cards", "Elf cards"]]);
+  const saps = s.map([...many(6, "Sorcery", ["token"]), ...many(5, "Enchantment", [], ["Saproling!"])]).themes;
+  assert.deepEqual(saps.map((t) => [t.title, t.use.length]), [["Creature tokens", 5]]);
+});
+test("map: a creature that is only big itself doesn't count as helping attacks", () => {
+  const big = Array.from({ length: 6 }, () => card("Creature", [], [], { power: "7" })), pay = Array.from({ length: 6 }, () => card("Enchantment", [], ["attack!"]));
+  assert.deepEqual(createScorer(pool).map([...big, ...pay]).themes, []);
+});
+test("map: an empty deck gives empty lists", () => {
+  assert.deepEqual(createScorer(pool).map([]), { cards: [], links: [], words: {}, themes: [] });
 });
 test("type links read as a sentence", () => {
   assert.equal(linkText("Elf", "A", "B"), "A is an Elf; B rewards Elf cards");

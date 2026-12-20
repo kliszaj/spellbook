@@ -56,18 +56,22 @@ Under the deck's name, a row of small buttons shows only what's off target, such
   roles filled, mana value), protecting roles you're short on and cards you've pinned. Adds are
   your commander's EDHREC cards that Scryfall also tags for that job, cards you own first,
   then the most-played cards in your colours. They won't raise your bracket with Game Changers.
-- **Details** opens everything else, in six tabs:
-  - **Targets** — every check against its range. Press a role to list the cards behind its
-    count. Targets come from [the deck heuristics](docs/commander-deck-heuristics.md), adjusted
-    to the deck's identity once you've run the AI review.
-  - **Mana** — curve, colour sources against what your spells need, and land swaps.
-  - **Game plan** — the plan read from your commander, win conditions, combos, and the lowest
-    official Commander bracket the deck fits (December 2026 rules, from the Game Changers
-    list, fast mana, extra turns and mass land denial; two-card combos aren't checked).
-  - **Synergy** — which cards work with the most of your deck and why, and which have the fewest
-    links. Cards the app doesn't know yet are read by the AI once, up to 50 on their own; more than
-    that waits for your click and shows the price. Without an AI key it uses the 2,770 cards built in.
-  - **Goldfish** — play the deck alone, check opening hands, and simulate turns 1–5.
+- **Details** opens everything else, in four tabs:
+  - **What to fix** — everything off target, worst first. Open one to see cards that fix it and add
+    or cut them one at a time or together. Press one again to undo it. **Show every check** lists
+    each target against its range; press a role there to list the cards behind its count. Targets
+    come from [the deck heuristics](docs/commander-deck-heuristics.md), adjusted to the deck's
+    identity once you've run the AI review.
+  - **Mana and draws** — the mana to expect on turns 1–5 from simulated games, which cards it pays
+    for, the odds of your colours and commander, and the one land change most worth making. Draw a
+    sample hand, goldfish the deck, or open the curve, colour sources and land swaps.
+  - **Synergy** — the themes the deck is built on, with the cards that supply each one next to the
+    cards that use it. Press a card to light up what it works with, then a lit card to see why.
+    Below are the game plan, win conditions, combos and the lowest official Commander bracket the
+    deck fits (December 2026 rules, from the Game Changers list, fast mana, extra turns and mass
+    land denial; two-card combos aren't checked). Cards the app doesn't know yet are read by the AI
+    once, up to 50 on their own; more than that waits for your click and shows the price. Without an
+    AI key it uses the 2,770 cards built in.
   - **AI review** — optional. A verdict, swaps with reasons and the deck's identity. It works from
     the same targets as the buttons and favours cards you own. Swaps are shown as pictures; press
     **Swap** to move the cut to Candidates and add the new card, with Undo. Suggestions that
@@ -159,7 +163,7 @@ straight away.
    blank to turn the integration off.
 3. **Playtest.** Open a deck and press **▶ Playtest** in the deck header. Playmat opens
    in a new tab with the deck in its import sheet; confirm it there. To play without
-   Playmat, open **Details → Goldfish** under the deck's name, or press Ctrl K and type “goldfish”.
+   Playmat, open **Details → Mana and draws → Goldfish this deck**, or press Ctrl K and type “goldfish”.
 
 What gets sent:
 

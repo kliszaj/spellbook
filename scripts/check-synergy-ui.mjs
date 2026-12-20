@@ -6,25 +6,28 @@ import { readAppSource } from "./lib/app-source.mjs";
 const block = readAppSource().split("// @testable synergy begin")[1].split("// @testable synergy end")[0];
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 function page(answers) {
-  const pane = { innerHTML: "", contains: () => false }, calls = [], ctx = { folderId: "d1", cards: [{ id: 1 }] };
+  const parts = {}, part = (q) => (parts[q] ||= { innerHTML: "" });
+  const pane = { innerHTML: "", querySelector: part, querySelectorAll: () => [], classList: { toggle() {} } }, calls = [], ctx = { folderId: "d1", cards: [{ id: 1 }] };
   const env = {
-    esc, escAttr: esc, $: () => pane, document: { activeElement: null }, CSS: { escape: String }, daCurveCtx: ctx,
+    esc, escAttr: esc, $: () => pane, daCurveCtx: ctx, keepPanelPlace: (f) => f(), cardOracleId: (c) => c.oracle_id, getCardImage: (c) => c.img,
     nonBasicCards: (c) => c, deckProfilesSig: (f, cards) => `${f}|${cards.map((c) => c.id)}`,
     postJson: async (url, body) => { calls.push({ prepare: body.prepare, confirm: body.confirm }); return answers.shift()(ctx); },
   };
-  const api = Function(...Object.keys(env), `${block}; return { ensureSynergy, synergyHtml, synergyLists, syn: () => syn };`)(...Object.values(env));
-  return { ...api, pane, calls, ctx };
+  const api = Function(...Object.keys(env), `${block}; return { ensureSynergy, synergyHtml, synHeadline, synThin, synWhy, synPartners, pressSynergy, syn: () => syn };`)(...Object.values(env));
+  return { ...api, pane, calls, ctx, why: () => part("#syn-why").innerHTML };
 }
-const card = (id, count, extra, partners = []) => ({ id, name: `Card ${id}`, count, extra, partners });
-const reply = (over = {}) => () => ({ ok: true, data: { cards: [card("a", 3, 2, [{ name: "B", text: "B helps" }])], missing: 0, skipped: 0, aiAvailable: true, needsConfirmation: false, estimate: null, ...over } });
+const theme = (over = {}) => ({ title: "Creature tokens", plan: "creature tokens", supplyText: "make creatures", useText: "get better with creatures", supply: ["a"], use: ["b"], ...over });
+const deck = (over = {}) => ({ cards: ["a", "b", "c"].map((id) => ({ id, name: `Card ${id}` })), links: [[0, 1, "token"]], words: { token: ["makes creature tokens", "rewards having many creatures"] }, themes: [theme()], ...over });
+const reply = (over = {}) => () => ({ ok: true, data: { ...deck(), missing: 0, skipped: 0, aiAvailable: true, needsConfirmation: false, estimate: null, ...over } });
 
 test("a fully tagged deck asks once, and not again for the same deck", async () => {
   const p = page([reply()]);
   await p.ensureSynergy();
   await p.ensureSynergy();
   assert.deepEqual(p.calls, [{ prepare: false, confirm: false }]);
-  assert.match(p.pane.innerHTML, /works with 3/);
-  assert.match(p.pane.innerHTML, /And 2 more/);
+  assert.match(p.pane.innerHTML, /Built on creature tokens/);
+  assert.match(p.pane.innerHTML, /1 make creatures.*1 get better with creatures/s);
+  assert.match(p.pane.innerHTML, /1 card outside these themes/);
 });
 test("missing cards are read on their own; over the limit a button with the price waits for a click", async () => {
   const p = page([reply({ missing: 60 }), reply({ missing: 60, needsConfirmation: true, estimate: { usd: 0.06 } }), reply()]);
@@ -51,7 +54,7 @@ test("an AI error keeps the links and offers Try again", async () => {
   const p = page([reply({ missing: 2 }), () => ({ ok: false, data: { error: "Overloaded <b>" } }), reply()]);
   await p.ensureSynergy();
   assert.match(p.pane.innerHTML, /Overloaded &lt;b&gt; <button[^>]+data-syn-go="auto">Try again/);
-  assert.match(p.pane.innerHTML, /works with 3/);
+  assert.match(p.pane.innerHTML, /Built on creature tokens/);
   await p.ensureSynergy("auto");
   assert.deepEqual(p.calls[2], { prepare: true, confirm: false });
 });
@@ -61,26 +64,43 @@ test("a failed first request can be tried again", async () => {
   assert.match(p.pane.innerHTML, /Couldn't work out the links\./);
   await p.ensureSynergy("auto");
   assert.deepEqual(p.calls[1], { prepare: false, confirm: false });
-  assert.match(p.pane.innerHTML, /works with 3/);
+  assert.match(p.pane.innerHTML, /Built on creature tokens/);
 });
 test("an answer for a deck that changed meanwhile is dropped", async () => {
   let release;
-  const p = page([() => new Promise((r) => { release = () => r(reply({ cards: [card("old", 1, 1)] })()); }), reply()]);
+  const p = page([() => new Promise((r) => { release = () => r(reply({ themes: [theme({ plan: "old" })] })()); }), reply()]);
   const first = p.ensureSynergy();
   p.ctx.cards = [{ id: 2 }];
   await p.ensureSynergy();
   release();
   await first;
-  assert.equal(p.syn().data.cards[0].id, "a");
+  assert.equal(p.syn().data.themes[0].plan, "creature tokens");
 });
-test("lists: strongest first, fewest links next to it, no card in both", () => {
-  const cards = [...Array.from({ length: 10 }, (_, i) => card(`t${i}`, 20 - i, 10 - i)), card("x", 4, -1), card("y", 0, -3)];
-  const { top, few } = page([]).synergyLists(cards);
-  assert.deepEqual([top.length, top[0].id], [8, "t0"]);
-  assert.deepEqual(few.map((c) => c.id), ["y", "x", "t9", "t8"]);
+test("pressing a card says what it works with, and pressing a linked one says why", async () => {
+  const p = page([reply()]);
+  await p.ensureSynergy();
+  assert.match(p.why(), /Press a card/);
+  p.pressSynergy("a");
+  assert.match(p.why(), /<b>Card a<\/b> works with 1 card/);
+  p.pressSynergy("b");
+  assert.match(p.why(), /Card a makes creature tokens; Card b rewards having many creatures\..*Show Card b/s);
+  p.pressSynergy("c"); // not linked: becomes the pressed card
+  assert.match(p.why(), /<b>Card c<\/b> isn't linked to anything else here/);
+  p.pressSynergy("c");
+  assert.equal(p.syn().me, null);
 });
-test("card names are escaped", () => {
-  const html = page([]).synergyHtml({ phase: "ready", data: { cards: [{ ...card("a", 1, 1), name: '<img src="x">' }], missing: 0 } });
+test("headline and thin sides", () => {
+  const p = page([]), t = (plan, s = 5, u = 5) => theme({ plan, supply: Array(s).fill("x"), use: Array(u).fill("x") });
+  assert.equal(p.synHeadline([t("creature tokens"), t("graveyard"), t("sacrifice"), t("Fungus cards")]), "Built on creature tokens, graveyard and sacrifice");
+  assert.deepEqual([p.synThin(t("x", 4, 9)), p.synThin(t("x", 9, 4)), p.synThin(t("x", 7, 8))], ["Only 4 supply it", "Only 4 use it", ""]);
+});
+test("a deck with no theme still shows its cards", () => {
+  const html = page([]).synergyHtml({ phase: "ready", theme: 0, data: { ...deck({ themes: [] }), missing: 0 } });
+  assert.match(html, /No theme stands out yet/);
+  assert.equal(html.match(/data-syn-pick/g).length, 3);
+});
+test("card names and theme names are escaped", () => {
+  const bad = '<img src="x">', html = page([]).synergyHtml({ phase: "ready", theme: 0, data: { ...deck({ cards: [{ id: "a", name: bad }, { id: "b", name: "B" }], themes: [theme({ title: bad, plan: bad })] }), missing: 0 } });
   assert.doesNotMatch(html, /<img/);
 });
 

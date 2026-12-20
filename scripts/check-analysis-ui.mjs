@@ -10,7 +10,7 @@ const BEGIN = "// @testable analysis-helpers begin";
 const END = "// @testable analysis-helpers end";
 if (!html.includes(BEGIN) || !html.includes(END)) throw new Error("analysis helper markers not found in the web client source");
 const block = html.split(BEGIN)[1].split(END)[0];
-const h = Function(`${block}; return { deckGaps, targetCount, targetRange, gapTileCount, rankAdds, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText, reviewNumbers, ownedForReview, swapStatus };`)();
+const h = Function(`${block}; return { deckGaps, otherChecks, keepOffered, manaAdvice, targetCount, targetRange, gapTileCount, rankAdds, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText, reviewNumbers, ownedForReview, swapStatus };`)();
 
 // Passing unless told otherwise; only the fields deckGaps and targetCount read.
 const check = (key, value, lo, hi = null) => ({ key, value, lo, hi, status: value < lo ? "low" : hi != null && value > hi ? "high" : "ok", pass: value >= lo && (hi == null || value <= hi) });
@@ -41,6 +41,32 @@ test("deckGaps: wording, part counts round up, and checks without a card fix sta
   assert.deepEqual(g.map((x) => x.title), ["Add 1 board wipe", "Add 2 lands", "Cut 3 expensive cards"]);
   assert.deepEqual(h.deckGaps([check("draw", 10, 10)], 100), []);
   assert.equal(h.deckGaps([], 101)[0].title, "Cut 1 card");
+});
+
+test("otherChecks: off-target checks no card swap covers; over 100, too much of a role is part of the cut", () => {
+  const items = [check("ramp", 14, 8, 12), check("curve", 4.1, 0, 3.5), check("source-W", 1, 5), check("draw", 3, 10)];
+  const others = (total) => h.otherChecks(items, h.deckGaps(items, total), total).map((x) => x.key);
+  assert.deepEqual([others(100), others(106), others(88)], [["curve"], ["curve"], ["ramp", "curve"]]);
+});
+
+test("keepOffered: a card you added keeps its place, new ones fill the end, stale ones leave", () => {
+  const x = (id) => ({ card: { id } }), ids = (xs) => xs.map((y) => y.card.id).join(""), done = (c) => c.id === "b";
+  assert.equal(ids(h.keepOffered([], ["a", "b", "c"].map(x), () => false, 2)), "ab");
+  assert.equal(ids(h.keepOffered(["a", "b"].map(x), ["a", "c", "d"].map(x), done, 2)), "abc");
+  assert.equal(ids(h.keepOffered(["a", "b"].map(x), ["c"].map(x), done, 2)), "bc"); // "a" is no longer suggested
+  assert.equal(ids(h.keepOffered(["b"].map(x), ["c"].map(x), done, 0)), "b");       // on target: nothing new
+});
+
+test("manaAdvice: a short colour first, then basics that don't match, and never a swap that leaves a colour short", () => {
+  const src = (c, have, need, status = "ok") => ({ c, have, need, status }), bal = (c, pipShare, srcShare) => ({ c, pipShare, srcShare });
+  const basics = (have, split) => ({ total: 12, have: { W: 0, U: 0, B: 0, R: 0, G: 0, ...have }, split });
+  const balance = [bal("B", 0.4, 0.35), bal("R", 0.08, 0.29), bal("G", 0.51, 0.35)], b = basics({ B: 4, R: 2, G: 6 }, { B: 5, R: 1, G: 6 });
+  assert.equal(h.manaAdvice({ sources: [src("G", 11.5, 17, "short"), src("R", 5, 7, "low")], balance, basics: b }).title, "Add 6 more green sources.");
+  assert.deepEqual(h.manaAdvice({ sources: [src("B", 23, 15), src("R", 18, 7), src("G", 24, 17)], balance, basics: b }),
+    { title: "Swap 1 Mountain for 1 Swamp.", text: "Red is 8% of your mana symbols but 29% of your land colours." });
+  assert.equal(h.manaAdvice({ sources: [src("B", 23, 15), src("R", 7, 7), src("G", 24, 17)], balance, basics: b }).title, "Your lands fit your spells.");
+  assert.equal(h.manaAdvice({ sources: [src("G", 24, 17)], balance: [], basics: { total: 0, have: {}, split: {} } }).title, "Your lands fit your spells.");
+  assert.equal(h.manaAdvice({ sources: [], balance: [], basics: null }).title, "No coloured mana needed.");
 });
 
 test("targetCount: colour checks count as one", () => {
