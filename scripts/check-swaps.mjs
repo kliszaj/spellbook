@@ -59,6 +59,11 @@ test("shortlist blends text, mechanics, type and mana value", () => {
   assert.equal(shortlist({ ...args, originalProfile: null, size: 1 }).length, 1);
 });
 
+test("deckContext names both of two commanders", () => {
+  const ctx = deckContext({ name: "D", commander: { name: "A + B" }, commanders: [{ name: "A", typeLine: "Legendary Creature", text: "One." }, { name: "B", typeLine: "Legendary Creature", text: "Two." }], cardNames: [] });
+  assert.ok(ctx.includes("Commander 1 of 2: A | Legendary Creature | One.\nCommander 2 of 2: B | Legendary Creature | Two."), ctx);
+});
+
 test("deckContext includes the plan, commander and decklist, with a fallback when there is no plan", () => {
   const deck = { name: "Test Deck", commander: { name: "Cmdr", typeLine: "Legendary Creature", text: "Does things." }, gamePlan: "Win by flickering.", identityTags: ["Blink / Flicker"], cardNames: ["A", "B"] };
   const ctx = deckContext(deck);

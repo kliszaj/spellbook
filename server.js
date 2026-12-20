@@ -112,7 +112,11 @@ function normalizeAppState(value = {}) {
 const isId = (v) => typeof v === "string" && v.length > 0 && v.length <= 200;
 function cleanFolder(f) {
   if (!plainObject(f) || !isId(f.id)) return null;
-  return { ...f, name: String(f.name ?? "").slice(0, 200), commanderId: isId(f.commanderId) ? f.commanderId : null };
+  const out = { ...f, name: String(f.name ?? "").slice(0, 200), commanderId: isId(f.commanderId) ? f.commanderId : null };
+  // The second commander of a pair. Left absent when a device doesn't send it, so one still running an older page
+  // can rename a deck without losing it (see upsertFolder); null clears it.
+  if ("partnerId" in f) out.partnerId = isId(f.partnerId) && f.partnerId !== out.commanderId ? f.partnerId : null;
+  return out;
 }
 function cleanMembership(m) {
   const out = {};
@@ -358,7 +362,7 @@ function applyOps(state, ops) {
         const folder = cleanFolder(op.folder);
         if (!folder) break;
         const idx = state.folders.findIndex((f) => f.id === folder.id);
-        if (idx >= 0) state.folders[idx] = { ...state.folders[idx], ...folder };
+        if (idx >= 0) state.folders[idx] = cleanFolder({ ...state.folders[idx], ...folder });
         else state.folders.push(folder);
         break;
       }
@@ -433,7 +437,11 @@ function applyOps(state, ops) {
         break;
       }
       case "setFolders":
-        if (Array.isArray(op.folders)) state.folders = op.folders;
+        // a page from before second commanders doesn't know partnerId: keep the one saved
+        if (Array.isArray(op.folders)) {
+          const partners = new Map(state.folders.filter((f) => f.partnerId).map((f) => [f.id, f.partnerId]));
+          state.folders = op.folders.map((f) => (plainObject(f) && !("partnerId" in f) && partners.has(f.id) ? { ...f, partnerId: partners.get(f.id) } : f));
+        }
         break;
       case "replaceMembership":
         if (op.membership && typeof op.membership === "object") state.membership = op.membership;
@@ -1137,7 +1145,7 @@ app.get("/api/game-changers", async (req, res) => {
 // ── Commander Spellbook combos proxy ──────────────────────────────
 // Public API (no auth). Cached in memory since combo data changes slowly.
 const COMBO_CACHE_TTL = 1000 * 60 * 60 * 24; // 24h
-const comboCache = new Map(); // normalized commander name -> { ts, data }
+const comboCache = new Map(); // normalized commander name(s) -> { ts, data }
 
 function trimCombo(variant) {
   return {
@@ -1157,8 +1165,10 @@ function trimCombo(variant) {
 
 const COMBO_PAGE = 5;
 
+// ?commander=A, or ?commander=A&commander=B for combos that use either of two commanders.
 app.get("/api/combos", async (req, res) => {
-  const commander = String(req.query.commander || "").trim();
+  const names = [req.query.commander].flat().map((n) => (typeof n === "string" ? n.replace(/"/g, "").trim() : "")).filter(Boolean).slice(0, 2);
+  const commander = names.join(" + ");
   if (!commander) return res.status(400).json({ error: "Missing commander" });
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const key = `${commander.toLowerCase()}|${offset}`;
@@ -1170,7 +1180,8 @@ app.get("/api/combos", async (req, res) => {
     // `card:` (not `commander:`) — the latter only matches combos that require the
     // card in the command zone, which is empty for most commanders. `card:` returns
     // every combo the card takes part in, which is what "combos for my commander" means.
-    const q = `card:"${commander}"`;
+    const uses = names.map((n) => `card:"${n}"`);
+    const q = uses.length > 1 ? `(${uses.join(" or ")})` : uses[0];
     const url = `https://backend.commanderspellbook.com/variants/?q=${encodeURIComponent(q)}&ordering=-popularity&limit=${COMBO_PAGE}&offset=${offset}`;
     const upstream = await fetch(url, { headers: { Accept: "application/json" } });
     if (!upstream.ok) throw new Error(`upstream ${upstream.status}`);

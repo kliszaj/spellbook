@@ -121,6 +121,44 @@ test("createEdhrecClient: requests the expected URL with the right headers", asy
   assert.equal(calls[0].init.headers.Accept, "application/json");
 });
 
+// Two commanders: EDHREC keeps one page per pair and redirects the other order to it.
+const PAIR = "Noble Heritage + Volo, Itinerant Scholar", AT = "https://json.edhrec.com/pages/commanders";
+function pagesFetch(pages) {
+  const calls = [];
+  const fetchImpl = async (url) => { calls.push(url.slice(AT.length + 1)); const page = pages[url.slice(AT.length + 1)]; return { ok: Boolean(page), status: page ? 200 : 403, json: async () => page }; };
+  return { calls, fetchImpl };
+}
+
+test("a pair in the other order follows EDHREC's redirect, also for a budget page, and is cached", async () => {
+  const { calls, fetchImpl } = pagesFetch({
+    "noble-heritage-volo-itinerant-scholar.json": { redirect: "/commanders/volo-itinerant-scholar-noble-heritage" }, "volo-itinerant-scholar-noble-heritage.json": FIXTURE,
+    "noble-heritage-volo-itinerant-scholar/budget.json": { redirect: "/commanders/volo-itinerant-scholar-noble-heritage/budget" }, "volo-itinerant-scholar-noble-heritage/budget.json": FIXTURE });
+  const client = createEdhrecClient({ dataDir: await tempDir(), fetchImpl });
+  assert.equal((await client.getCommander(PAIR)).numDecks, 7174);
+  assert.equal((await client.getCommander(PAIR, { page: "budget" })).numDecks, 7174);
+  await client.getCommander(PAIR);
+  assert.equal(calls.length, 4);
+});
+
+test("a redirect is followed once and only to a commander page", async () => {
+  const loop = pagesFetch({ "a-b.json": { redirect: "/commanders/b-a" }, "b-a.json": { redirect: "/commanders/a-b" } });
+  await createEdhrecClient({ dataDir: await tempDir(), fetchImpl: loop.fetchImpl }).getCommander("A + B").catch(() => {});
+  assert.deepEqual(loop.calls, ["a-b.json", "b-a.json"]);
+  const away = pagesFetch({ "a-b.json": { redirect: "/commanders/../../secret" } });
+  await createEdhrecClient({ dataDir: await tempDir(), fetchImpl: away.fetchImpl }).getCommander("A + B").catch(() => {});
+  assert.deepEqual(away.calls, ["a-b.json"]);
+});
+
+test("a pair nobody has built falls back to both commanders' own pages, each card at its higher play rate", async () => {
+  const page = (rows) => ({ container: { json_dict: { card: { num_decks: 100 }, cardlists: [{ header: "Top Cards", cardviews: rows.map(([name, n]) => ({ name, num_decks: n, potential_decks: 100, synergy: 0 })) }] } } });
+  const { fetchImpl } = pagesFetch({ "a.json": page([["Sol Ring", 80], ["Only A", 10]]), "b.json": page([["Sol Ring", 90]]) });
+  const client = createEdhrecClient({ dataDir: await tempDir(), fetchImpl });
+  const data = await client.getCommander("A + B");
+  assert.deepEqual(data.cards.map((c) => [c.name, c.inclusion, c.from]).sort(), [["Only A", 0.1, "A"], ["Sol Ring", 0.9, "B"]]);
+  assert.deepEqual([data.numDecks, data.themes], [0, []]);
+  await assert.rejects(client.getCommander("C + D"), /no page/);
+});
+
 test("createEdhrecClient: the on-disk cache survives a new client instance", async () => {
   const dataDir = await tempDir();
   const { fetchImpl, calls } = fakeFetch(FIXTURE);

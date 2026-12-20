@@ -14,7 +14,7 @@ const requireText = (source, text, description) => {
 requireText(review, "DECK_IDENTITY_TAGS", "the allowed deck-identity catalog");
 requireText(review, '"identityTags"', "identityTags in the AI response contract");
 requireText(review, "Do not use Aristocrats merely because", "the sacrifice versus Aristocrats guardrail");
-requireText(review, "Commander: ${commander", "commander context in the AI request");
+requireText(review, "Commander: ${lead(b.commander", "commander context in the AI request");
 requireText(client, "IDENTITY_TAG_LENSES", "the hidden identity-to-lens map");
 requireText(client, "deckIdentityHtml", "the read-only deck identity renderer");
 requireText(client, "const DECK_REVIEW_CACHE_VERSION = 3", "the identity-aware cache version");

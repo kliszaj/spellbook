@@ -626,14 +626,16 @@
       const deck = activeDeck();
       if (!deck || !cardFolders(card.id).includes(deck.id)) return { colorIdentity: card.color_identity || [], deck: null };
       const cards = getFolderCards(deck.id).filter((c) => !isMaybe(deck.id, c.id));
-      const commander = deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
+      const commander = deckCommander(deck, cards);
+      const lead = (c) => ({ name: c.name, typeLine: c.type_line || "", text: getOracleText(c) });
       const review = deckReviewCache[deck.id]?.data;
       return {
         colorIdentity: commander ? commander.color_identity || [] : card.color_identity || [],
         deck: {
           id: deck.id,
           name: deck.name,
-          commander: commander ? { name: commander.name, typeLine: commander.type_line || "", text: getOracleText(commander) } : null,
+          commander: commander ? lead(commander) : null,
+          ...(commander?.parts ? { commanders: commander.parts.map(lead) } : {}),
           gamePlan: (state.deckNotes || {})[deck.id] || "",
           identityTags: Array.isArray(review?.identityTags) ? review.identityTags : [],
           cardNames: cards.map((c) => c.name),

@@ -9,8 +9,9 @@ const html = readAppSource();
 const BEGIN = "// @testable analysis-helpers begin";
 const END = "// @testable analysis-helpers end";
 if (!html.includes(BEGIN) || !html.includes(END)) throw new Error("analysis helper markers not found in the web client source");
-const block = html.split(BEGIN)[1].split(END)[0];
-const h = Function(`${block}; return { deckGaps, otherChecks, keepOffered, manaAdvice, targetCount, targetRange, gapTileCount, rankAdds, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText, reviewNumbers, ownedForReview, swapStatus };`)();
+// The analysis asks isCommanderIn() about every card, so the commanders block comes along.
+const block = html.split("// @testable commanders begin")[1].split("// @testable commanders end")[0] + html.split(BEGIN)[1].split(END)[0];
+const h = Function(`${block}; return { deckGaps, otherChecks, keepOffered, manaAdvice, targetCount, targetRange, gapTileCount, rankAdds, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectToLibrary, pairCommanders, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText, reviewNumbers, ownedForReview, swapStatus };`)();
 
 // Passing unless told otherwise; only the fields deckGaps and targetCount read.
 const check = (key, value, lo, hi = null) => ({ key, value, lo, hi, status: value < lo ? "low" : hi != null && value > hi ? "high" : "ok", pass: value >= lo && (hi == null || value <= hi) });
@@ -111,7 +112,7 @@ test("ownedForReview: grouped by what the deck is short on, each card once, best
 const swapCtx = (extra = {}) => ({
   main: [{ id: "ms", name: "Mind Stone", type_line: "Artifact" }, { id: "cmd", name: "Boss", type_line: "Legendary Creature" }, { id: "pin", name: "Keeper", type_line: "Creature" }, { id: "isl", name: "Island", type_line: "Basic Land — Island" }],
   maybe: [{ id: "opt", name: "Opt", type_line: "Instant", legalities: { commander: "legal" }, color_identity: ["U"] }],
-  commanderId: "cmd", isPinned: (id) => id === "pin", colors: ["U"], lookup: () => undefined, ...extra,
+  commander: { id: "cmd", name: "Boss" }, isPinned: (id) => id === "pin", colors: ["U"], lookup: () => undefined, ...extra,
 });
 const legal = (name, extra = {}) => ({ id: name, name, legalities: { commander: "legal" }, color_identity: ["U"], ...extra });
 const swapState = (cut, add, extra) => h.swapStatus({ cut, add }, swapCtx(extra)).state;
@@ -125,6 +126,11 @@ test("swapStatus: ready only for a real, legal, on-colour add and a cuttable car
   assert.equal(swapState("Mind Stone", "Shock", found(legal("Shock", { color_identity: ["R"] }))), "drop");
   for (const cut of ["Boss", "Keeper", "Island", "Not Here"]) assert.equal(swapState(cut, "Ponder", found(legal("Ponder"))), "drop", cut);
   assert.equal(swapState("Mind Stone", "Keeper", found(legal("Keeper"))), "drop"); // already in the deck
+});
+
+test("swapStatus: neither of two commanders can be cut", () => {
+  const commander = h.pairCommanders({ id: "cmd", name: "Boss" }, { id: "ms", name: "Mind Stone" });
+  for (const cut of ["Boss", "Mind Stone"]) assert.equal(swapState(cut, "Ponder", { commander, lookup: () => legal("Ponder") }), "drop", cut);
 });
 
 test("swapStatus: an add waiting in Candidates uses that copy, and an applied swap reads as done", () => {
@@ -410,10 +416,11 @@ test("cutKeepScore: popular, synergistic, multi-role, cheap cards score higher",
   assert.ok(h.cutKeepScore({ ...base, cmc: 2 }) > h.cutKeepScore(base));
 });
 
-test("projectTo99: scales counts from a big pool, leaves decks at or under 99 alone", () => {
-  assert.equal(h.projectTo99(35, 146), 24);
-  assert.equal(h.projectTo99(36, 99), 36);
-  assert.equal(h.projectTo99(10, 60), 10);
+test("projectToLibrary: scales counts from a big pool, leaves decks at or under 99 alone", () => {
+  assert.equal(h.projectToLibrary(35, 146), 24);
+  assert.equal(h.projectToLibrary(36, 99), 36);
+  assert.equal(h.projectToLibrary(10, 60), 10);
+  assert.equal(h.projectToLibrary(98, 196, 98), 49); // two commanders leave 98
 });
 
 
@@ -426,24 +433,44 @@ const libOf = (lands, ramp, other) => [
 ];
 
 test("simulateTurns: an all-land library plays a land every turn", () => {
-  const r = h.simulateTurns({ library: libOf(99, 0, 0), commanderMv: 3, trials: 200, rng: seeded(1) });
+  const r = h.simulateTurns({ library: libOf(99, 0, 0), commanderMvs: [3], trials: 200, rng: seeded(1) });
   assert.deepEqual(r.avgMana, [1, 2, 3, 4, 5]);
   assert.equal(r.missedDrop, 0);
-  assert.equal(r.commanderOnCurve, 1);
+  assert.equal(r.commanders[0].onCurve, 1);
 });
 
 test("simulateTurns: no lands means no mana and every game misses a drop", () => {
-  const r = h.simulateTurns({ library: libOf(0, 0, 99), commanderMv: 3, trials: 50, rng: seeded(2) });
+  const r = h.simulateTurns({ library: libOf(0, 0, 99), commanderMvs: [3], trials: 50, rng: seeded(2) });
   assert.deepEqual(r.avgMana, [0, 0, 0, 0, 0]);
   assert.equal(r.missedDrop, 1);
-  assert.equal(r.commanderOnCurve, 0);
+  assert.equal(r.commanders[0].onCurve, 0);
+});
+
+test("simulateTurns: two commanders get their own odds, the same as each would alone", () => {
+  const sim = (commanderMvs) => h.simulateTurns({ library: libOf(37, 10, 51), commanderMvs, trials: 2000, rng: seeded(5) }).commanders;
+  const both = sim([2, 5]);
+  assert.deepEqual(both, [...sim([2]), ...sim([5])]);
+  assert.ok(both[0].onCurve > both[1].onCurve);
+  assert.ok(both[0].byNext >= both[0].onCurve);
+  assert.equal(both[1].byNext, null); // past the last simulated turn
+  assert.deepEqual(sim([]), []);
+});
+
+test("deckPlan: both commanders set the plan and neither counts as a card for it", () => {
+  const a = { id: "a", name: "A", type_line: "Legendary Creature — Elf", oracle_text: "Other Elves you control get +1/+1." }, b = { id: "b", name: "B", type_line: "Legendary Creature — Elf", oracle_text: "Vigilance" };
+  const elves = many(20, { type_line: "Creature — Elf", oracle_text: "Vigilance" }).map((c, i) => ({ ...c, id: `e${i}`, name: `Elf ${i}` }));
+  for (const pair of [[a, b], [b, a]]) {
+    const plan = h.deckPlan({ cards: [a, b, ...elves], commander: h.pairCommanders(...pair) });
+    assert.deepEqual(plan.themes, ["Elf typal"]);
+    assert.equal(plan.cards, 20);
+  }
 });
 
 test("simulateTurns: ramp raises mana on later turns; a typical deck lands in a sane range", () => {
-  const noRamp = h.simulateTurns({ library: libOf(37, 0, 62), commanderMv: 4, trials: 3000, rng: seeded(3) });
-  const ramp = h.simulateTurns({ library: libOf(37, 10, 52), commanderMv: 4, trials: 3000, rng: seeded(3) });
+  const noRamp = h.simulateTurns({ library: libOf(37, 0, 62), commanderMvs: [4], trials: 3000, rng: seeded(3) });
+  const ramp = h.simulateTurns({ library: libOf(37, 10, 52), commanderMvs: [4], trials: 3000, rng: seeded(3) });
   assert.ok(ramp.avgMana[4] > noRamp.avgMana[4]);
-  assert.ok(ramp.commanderOnCurve > noRamp.commanderOnCurve);
+  assert.ok(ramp.commanders[0].onCurve > noRamp.commanders[0].onCurve);
   assert.ok(noRamp.avgLandsT5 > 3.5 && noRamp.avgLandsT5 < 5, `lands T5 ${noRamp.avgLandsT5}`);
   assert.ok(noRamp.missedDrop > 0.05 && noRamp.missedDrop < 0.5, `missed ${noRamp.missedDrop}`);
 });

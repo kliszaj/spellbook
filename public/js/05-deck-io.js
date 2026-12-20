@@ -25,8 +25,9 @@
     let exportFlashTimer = null;
     // "missing": only what you'd have to buy — the deck's count minus the copies you own,
     // skipping basic lands (nobody orders those). Needs an uploaded collection.
+    // "deck": the whole main deck whatever the filters show, copied with its commanders under their own heading.
     function exportLines(mode) {
-      const cards = state.savedVisible || [];
+      const cards = mode === "deck" ? getFolderCards(state.activeFolder).filter((c) => !isMaybe(state.activeFolder, c.id)) : state.savedVisible || [];
       return cards.flatMap((c) => {
         const want = cardQty(state.activeFolder, c.id);
         if (mode !== "missing") return [{ c, qty: want }];
@@ -44,7 +45,8 @@
         exportFlashTimer = setTimeout(() => { label.textContent = "Export"; }, 1600);
         return;
       }
-      const text = lines.map(({ c, qty }) => cardmarketLine(c, qty)).join("\n");
+      const deck = mode === "deck" ? activeDeck() : null;
+      const text = deck ? playmatDeckList(playmatDeckFor(deck)) : lines.map(({ c, qty }) => cardmarketLine(c, qty)).join("\n");
       // Quantity-weighted so the flash matches what actually pastes (basics carry ×N).
       const totalCards = lines.reduce((n, l) => n + l.qty, 0);
       const ok = await copyText(text);
@@ -67,6 +69,8 @@
       if (!exportMenu.hidden) { closeExportMenu(); return; }
       const count = (mode) => exportLines(mode).reduce((n, l) => n + l.qty, 0);
       $("#export-all-sub").textContent = `${count("all")} cards · Cardmarket list`;
+      exportMenu.querySelector('[data-export="deck"]').hidden = !activeDeck();
+      $("#export-deck-sub").textContent = `${count("deck")} cards · commander marked`;
       const missingBtn = exportMenu.querySelector('[data-export="missing"]');
       if (hasCollection()) {
         const n = count("missing");
@@ -122,9 +126,10 @@
     function playmatDeckFor(deck) {
       const cards = getFolderCards(deck.id).filter((c) => !isMaybe(deck.id, c.id));
       const entry = (c) => ({ name: c.name, qty: cardQty(deck.id, c.id) });
+      const commander = deckCommander(deck, cards);
       return {
-        commanders: cards.filter((c) => c.id === deck.commanderId).map(entry),
-        main: cards.filter((c) => c.id !== deck.commanderId).map(entry),
+        commanders: commanderParts(commander).map(entry),
+        main: cards.filter((c) => !isCommanderIn(commander, c)).map(entry),
       };
     }
     $("#saved-playmat-btn").addEventListener("click", () => {
@@ -164,13 +169,23 @@
     $("#import-cancel").addEventListener("click", hideImport);
     importModal.addEventListener("click", (e) => { if (e.target === importModal) hideImport(); });
 
+    // @testable import-helpers begin
     // Accepts "1 Sol Ring", "1x Sol Ring", "Sol Ring (CMR) 314", bare names, etc.
-    // Returns [{ name, qty }] deduped by name (leading counts summed).
+    // Returns [{ name, qty, commander? }] deduped by name (leading counts summed). `commander` marks cards under a
+    // "Commander" heading (up to a blank line or the next heading) or tagged *CMDR*, [Commander] or "# !Commander".
     function parseImportList(text) {
       const byName = new Map();
+      let inCommanders = false, any = false;
       (text || "").split(/\r?\n/).forEach((raw) => {
         let line = raw.trim();
-        if (!line || line.startsWith("//") || line.startsWith("#")) return;
+        if (!line) { if (any) inCommanders = false; return; }
+        const heading = /^(?:\/\/|#)?\s*(commanders?|deck|main ?(?:deck|board)?|sideboard|maybeboard|companion)\s*(?:\(\d+\))?:?$/i.exec(line);
+        if (heading) { inCommanders = /^commander/i.test(heading[1]); any = false; return; }
+        if (line.startsWith("//") || line.startsWith("#")) return;
+        const tag = /\s*(?:\*CMDR\*|\[commander\b[^\]]*\]|#\s*!commander\b)/i;
+        const commander = inCommanders || tag.test(line);
+        line = line.replace(tag, "").trim();
+        any = true;
         const m = line.match(/^(\d+)\s*[xX]?\s+/);
         const qty = m ? Math.max(1, parseInt(m[1], 10) || 1) : 1;
         line = line.replace(/^\d+\s*[xX]?\s+/, "");          // leading quantity
@@ -180,11 +195,12 @@
         if (!line) return;
         const key = line.toLowerCase();
         const prev = byName.get(key);
-        if (prev) prev.qty += qty;
-        else byName.set(key, { name: line, qty });
+        if (prev) { prev.qty += qty; if (commander) prev.commander = true; }
+        else byName.set(key, { name: line, qty, ...(commander ? { commander: true } : {}) });
       });
       return [...byName.values()];
     }
+    // @testable import-helpers end
 
     importRunBtn.addEventListener("click", runImport);
     async function runImport() {
@@ -227,15 +243,21 @@
             if (q && q > 1) setCardQty(target, card.id, q);
           }
         });
+        // Cards the list marks as commanders lead the deck, unless it already has another one.
+        const marked = parsed.filter((p) => p.commander).map((p) => found.find((c) => commanderKey(c.name) === commanderKey(p.name))).filter(Boolean);
+        const lead = importedCommanders(marked, deckCommanderOf(state.folders.find((f) => f.id === target)));
+        if (lead.cards) setDeckCommanders(target, lead.cards);
         renderFolderRail();
         renderSavedCards();
         const list = (arr) => arr.slice(0, 5).join(", ") + (arr.length > 5 ? ` and ${arr.length - 5} more` : "");
         const parts = [`Added ${added} card${added === 1 ? "" : "s"}.`];
+        if (lead.cards) parts.push(`${lead.cards.length > 1 ? "Commanders" : "Commander"}: ${lead.cards.map(commanderFront).join(" and ")}.`);
+        if (lead.note) parts.push(lead.note);
         if (notFound.length) parts.push(`Not found: ${list(notFound)}.`);
         if (unreached.length) parts.push(`Scryfall didn't answer for ${unreached.length} card${unreached.length === 1 ? "" : "s"}; import again to add them.`);
         importStatus.textContent = parts.join(" ");
         // stay open when something needs the player's attention
-        if (added && !notFound.length && !unreached.length) setTimeout(hideImport, 1400);
+        if (added && !notFound.length && !unreached.length && !lead.note) setTimeout(hideImport, 1400);
       } catch (err) {
         importStatus.textContent = "Import failed — please try again.";
       } finally {

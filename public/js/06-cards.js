@@ -825,7 +825,7 @@
     function maybeMove(card, toMaybe, { toast = true } = {}) {
       const deck = activeDeck();
       if (!deck) return;
-      if (toMaybe && deck.commanderId === card.id) { showToast("The commander stays in the main deck."); return; }
+      if (toMaybe && isCommanderIn(deckCommanderOf(deck), card)) { showToast("The commander stays in the main deck."); return; }
       setMaybe(deck.id, card.id, toMaybe);
       renderSavedCards();
       if (toast) showToast(toMaybe ? `Moved ${card.name} to Candidates` : `${card.name} is back in the deck`, { actionLabel: "Undo", ms: 5000, onAction: () => maybeMove(card, !toMaybe, { toast: false }) });
@@ -892,11 +892,11 @@
 
       // A designated commander (only real decks have one) sorts to the front.
       const deck = state.folders.find((f) => f.id === state.activeFolder) || null;
-      const commanderId = deck ? deck.commanderId || null : null;
-      if (commanderId) {
-        const ci = mainVisible.findIndex((c) => c.id === commanderId);
+      const commander = deckCommanderOf(deck);
+      commanderParts(commander).slice().reverse().forEach((p) => { // both, the first one first
+        const ci = mainVisible.findIndex((c) => c.id === p.id);
         if (ci > 0) mainVisible.unshift(mainVisible.splice(ci, 1)[0]);
-      }
+      });
 
       // "All" and "Unsorted" are library buckets, not decks — analysis only for real decks.
       if (!isRealDeck) { dA.style.display = "none"; dA.innerHTML = ""; hideDeckProgress(); }
@@ -930,18 +930,18 @@
         return;
       }
       if (deckView === "list") {
-        renderDeckList(sectionCards, deck, commanderId, isRealDeck, ctx, showCand);
+        renderDeckList(sectionCards, deck, commander, isRealDeck, ctx, showCand);
         return;
       }
       savedGrid.innerHTML = "";
-      if (!ctx) { sectionCards.forEach((card) => renderCardTile(card, deck, commanderId, false)); scheduleTiltInit(savedGrid); return; }
+      if (!ctx) { sectionCards.forEach((card) => renderCardTile(card, deck, commander, false)); scheduleTiltInit(savedGrid); return; }
       // Grid: a heading per category (with its meter), then that category's cards.
       categoryGroups(sectionCards, ctx).forEach(({ key, label, cards }) => {
         const head = document.createElement("div");
         head.className = "deck-cat-head";
         head.innerHTML = catHeadHtml(key, label, cards, ctx, showCand);
         savedGrid.appendChild(head);
-        cards.forEach((card) => renderCardTile(card, deck, commanderId, showCand));
+        cards.forEach((card) => renderCardTile(card, deck, commander, showCand));
       });
       scheduleTiltInit(savedGrid);
     }
@@ -966,13 +966,12 @@
     }
     function edhrecStats(card) {
       const e = deckListEdhrec?.get(edhrecNameKey(card.name));
-      return e ? { inc: Math.round((e.inclusion || 0) * 100), syn: Math.round((e.synergy || 0) * 100) } : null;
+      return e ? { inc: Math.round((e.inclusion || 0) * 100), syn: Math.round((e.synergy || 0) * 100), from: e.from } : null;
     }
     const fmtSyn = (n) => (n >= 0 ? `+${n}%` : `${n}%`);
 
-    function renderDeckList(list, deck, commanderId, isRealDeck, ctx, isCand) {
+    function renderDeckList(list, deck, commander, isRealDeck, ctx, isCand) {
       const folderId = state.activeFolder;
-      const commander = commanderId ? getFolderCards(folderId).find((c) => c.id === commanderId) : null;
       deckListEdhrec = deckEdhrecMap(deck, commander);
       deckListCards = new Map(list.map((c) => [c.id, c]));
       const qty = (c) => cardQty(folderId, c.id);
@@ -982,9 +981,9 @@
         const owned = ownedQty(collectionIndex, c) > 0;
         return `<div class="dl-row${isCand ? " cand" : ""}" tabindex="0" role="button" data-id="${c.id}" aria-label="${escAttr(c.name)}">
           <span class="dl-q">${qty(c)}</span>
-          <span class="dl-n">${c.id === commanderId ? `<span class="dl-mark crown" aria-hidden="true">${ICON_CROWN}</span>` : ""}<span class="dl-name">${esc(c.name)}</span>${owned ? `<span class="dl-own" title="Owned"></span>` : ""}${pinned ? `<span class="dl-mark" title="Kept when cutting">${ICON_PIN}</span>` : ""}</span>
+          <span class="dl-n">${isCommanderIn(commander, c) ? `<span class="dl-mark crown" aria-hidden="true">${ICON_CROWN}</span>` : ""}<span class="dl-name">${esc(c.name)}</span>${owned ? `<span class="dl-own" title="Owned"></span>` : ""}${pinned ? `<span class="dl-mark" title="Kept when cutting">${ICON_PIN}</span>` : ""}</span>
           ${costPipsHtml(c.mana_cost || c.card_faces?.[0]?.mana_cost)}
-          ${isCand ? `<button type="button" class="swapin-btn" data-swapin="${c.id}">Swap in</button>` : `<span class="dl-pct${st && st.inc >= 50 ? " hi" : ""}"${st ? ` title="In ${st.inc}% of EDHREC decks for ${escAttr(commander.name)} · synergy ${fmtSyn(st.syn)}"` : ""}>${st ? `${st.inc}%` : ""}</span>`}
+          ${isCand ? `<button type="button" class="swapin-btn" data-swapin="${c.id}">Swap in</button>` : `<span class="dl-pct${st && st.inc >= 50 ? " hi" : ""}"${st ? ` title="In ${st.inc}% of EDHREC decks for ${escAttr(st.from || commander.name)} · synergy ${fmtSyn(st.syn)}"` : ""}>${st ? `${st.inc}%` : ""}</span>`}
         </div>`;
       };
       const groups = ctx ? categoryGroups(list, ctx) : [{ key: "all", label: "Cards", cards: list }];
@@ -1000,7 +999,7 @@
     function workbenchCtx(deck) {
       const folderId = deck.id;
       const cards = getFolderCards(folderId).filter((c) => !isMaybe(folderId, c.id));
-      const commander = deck.commanderId ? cards.find((c) => c.id === deck.commanderId) || null : null;
+      const commander = deckCommander(deck, cards);
       const tags = deckReviewCache[folderId]?.data?.identityTags;
       const identityTags = Array.isArray(tags) ? tags : [];
       const profile = effectiveDeckProfile(identityTags);
@@ -1013,7 +1012,7 @@
         typeTargets: typeTargetsFor(identityLensKeys(identityTags)), edhrecByName: deckEdhrecMap(deck, commander) };
     }
     function primaryCategory(card, ctx) {
-      if (ctx.commander && card.id === ctx.commander.id) return "commander";
+      if (isCommanderIn(ctx.commander, card)) return "commander";
       if (isLandCard(card)) return "lands";
       const role = ctx.roleOf.get(card.name);
       if (role) return role;
@@ -1098,7 +1097,7 @@
       const reviewed = cutLog.filter((l) => l.cat === cutCat);
       const x = queue[0];
       let stage;
-      if (!cutCat) stage = `<div class="cut-done"><b>Nothing to cut</b><span>Every card is either the commander, a basic land or one you chose to keep.</span></div>`;
+      if (!cutCat) stage = `<div class="cut-done"><b>Nothing to cut</b><span>Every card is either a commander, a basic land or one you chose to keep.</span></div>`;
       else if (reviewed.length && (total <= 100 && need === 0)) {
         stage = `<div class="cut-done"><b>${total === 100 ? "Exactly 100" : `${esc(cur.label)} is on target`}</b><span>${cutLog.filter((l) => l.kind === "cut").length} cut to Candidates this session. Try this version, then come back and tune again.</span><button type="button" class="dh-play" data-playtest>${icon("play", { filled: true })}Playtest this version</button></div>`;
       } else if (!x) {
@@ -1227,14 +1226,15 @@
 
     // Builds and appends one card tile to #saved-grid. Shared by the main-deck and
     // Maybeboard sections — `isMaybeCard` only changes styling and the badge.
-    function renderCardTile(card, deck, commanderId, isMaybeCard) {
+    function renderCardTile(card, deck, commander, isMaybeCard) {
       const el = document.createElement("div");
       el.className = "card-item" + (isMaybeCard ? " maybe" : "");
       const imgUrl = getCardImage(card);
       const price = getPrice(card);
-      const isCommander = card.id === commanderId;
-      const crownBtn = (deck && isLegendaryCreature(card))
-        ? `<button class="icon-btn crown-btn ${isCommander ? "is-commander" : ""}" data-id="${card.id}" title="${isCommander ? "Commander (click to unset)" : "Set as commander"}" aria-label="${isCommander ? "Unset commander" : "Set as commander"}">${ICON_CROWN}</button>`
+      const isCommander = isCommanderIn(commander, card);
+      const crown = deck ? crownLabel(commander, card) : "";
+      const crownBtn = crown
+        ? `<button class="icon-btn crown-btn ${isCommander ? "is-commander" : ""}" data-id="${card.id}" title="${isCommander ? "Commander (click to unset)" : escAttr(crown)}" aria-label="${escAttr(crown)}">${ICON_CROWN}</button>`
         : "";
       // Basic lands in a real deck carry an editable per-deck count.
       const countBadge = (state.activeFolder !== "all" && isBasicLand(card))
@@ -1261,7 +1261,7 @@
           </div>
         </div>`;
       wireFlipBtn(el, card);
-      el.querySelector(".crown-btn")?.addEventListener("click", (e) => { e.stopPropagation(); setDeckCommander(state.activeFolder, card.id); });
+      el.querySelector(".crown-btn")?.addEventListener("click", (e) => { e.stopPropagation(); toggleDeckCommander(state.activeFolder, card); });
       el.querySelector(".count-badge")?.addEventListener("click", (e) => { e.stopPropagation(); startQtyEdit(e.currentTarget, card.id); });
       el.querySelector(".save-btn").addEventListener("click", (e) => { e.stopPropagation(); openSavePopover(card, e.currentTarget); });
       el.querySelector(".detail-btn").addEventListener("click", (e) => { e.stopPropagation(); showDetail(card); });

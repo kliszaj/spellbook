@@ -173,6 +173,8 @@
     .gf-c.can { box-shadow: 0 0 0 2.5px #1F6FEB, 0 10px 22px -12px rgba(31,111,235,0.8); }
     .gf-c.cant { opacity: 0.6; }
     .gf-c.cmd::before { content: "Commander"; position: absolute; top: -8px; left: 50%; transform: translateX(-50%); z-index: 2; padding: 1px 6px; border-radius: 999px; background: var(--c-bg-181715); color: #fff; font-size: 9px; font-weight: 750; white-space: nowrap; }
+    #gf-cmd { display: flex; gap: 8px; }
+    #gf-cmd .gf-c { flex: 0 1 92px; min-width: 0; }
     .gf-life { font-size: 40px; font-weight: 850; letter-spacing: -0.04em; text-align: center; line-height: 1; padding: 4px 0 2px; font-variant-numeric: tabular-nums; }
     .gf-life.low { color: var(--c-text-dc2626); }
     .gf-lifebar { height: 6px; border-radius: 999px; background: var(--c-bg-ece8de); overflow: hidden; }
@@ -249,6 +251,9 @@
     .dr-art { position: relative; display: block; width: 42px; height: 42px; border-radius: 12px; overflow: hidden; background: var(--c-bg-dcd8cf); }
     .dr-art::before { content: ""; position: absolute; inset: 8px; background: var(--c-text-928e84); -webkit-mask: url("/commander-placeholder.svg") center / contain no-repeat; mask: url("/commander-placeholder.svg") center / contain no-repeat; }
     .dr-art img { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; }
+    /* Two commanders share the picture, half each. */
+    .dr-art.two { display: flex; gap: 2px; }
+    .dr-art.two img { flex: 1 1 0; width: 0; min-width: 0; }
     .dr-btn.active .dr-art { box-shadow: 0 0 0 2px var(--c-bg-fffefa), 0 0 0 4.5px #1F6FEB; }
     .dr-name { display: none; }
     .dr-list .dr-btn .dr-art { transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -1936,6 +1941,17 @@
     .nd-side-card { display: flex; flex-direction: column; gap: 6px; }
     .nd-side-card h3 { margin: 6px 0 0; font-size: 16px; }
     .nd-side-art img { max-width: 220px; margin: 0 auto; }
+    /* A commander that may have a second one: two places, each pressed to choose it from the list. */
+    .nd-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .nd-slot { display: grid; gap: 4px; align-content: start; justify-items: center; min-width: 0; }
+    .nd-slot small { font-size: 11.5px; color: var(--c-text-78726a); padding: 4px 0; }
+    .nd-slot-card { width: 100%; aspect-ratio: 488 / 680; padding: 0; border: 0; border-radius: 4.75% / 3.5%; overflow: hidden; background: var(--c-bg-efeae1); color: var(--c-text-1f6feb); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+    .nd-slot.on .nd-slot-card { outline: 2.5px solid #1F6FEB; outline-offset: 2px; }
+    .nd-slot-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .nd-slot-card span { display: grid; justify-items: center; gap: 6px; padding: 8px; overflow-wrap: anywhere; }
+    .nd-slot-card svg { width: 18px; height: 18px; }
+    .nd-slot-x { border: 0; background: none; padding: 4px 8px; font: inherit; font-size: 12px; font-weight: 600; color: var(--c-text-57524a); cursor: pointer; }
+    .nd-slot-x:hover { text-decoration: underline; }
     .nd-side-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 30px 6px; color: var(--c-text-9e9b92); font-size: 12.5px; }
     .nd-side-empty b { color: var(--c-text-181715); font-size: 14px; }
     .nd-side-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -1947,6 +1963,10 @@
       .nd-side-art { grid-row: span 3; } .nd-side-art img { max-width: 84px; }
       .nd-side-card h3, .nd-side-card .da2-vsub, .nd-side-card .nd-themes, .nd-side-card .nd-name { grid-column: 2; }
       .nd-side-card .nd-themes { display: none; }
+      .nd-side.two { grid-template-columns: 172px minmax(0, 1fr); }
+      .nd-side-card .nd-pair { grid-row: span 3; gap: 8px; }
+      .nd-slot-card span { padding: 4px; font-size: 11px; }
+      .nd-slot-x { padding: 8px; }
       .nd-side-empty { grid-column: 1 / -1; padding: 8px; }
       .nd-side-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
       .nd-side-actions button { width: auto; flex: 1; }
@@ -2924,6 +2944,15 @@
     .dh-name { display: flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 750; letter-spacing: -0.02em; color: var(--c-text-181715); min-width: 0; }
     .dh-t small { font-size: 12.5px; color: var(--c-text-8c867c); }
     .dh-t small .over { color: var(--c-text-b45309); font-weight: 650; }
+    /* Both commanders by name, or the way to add a second one. */
+    .dh-cmds { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; font-size: 12.5px; color: var(--c-text-8c867c); }
+    .dh-cmds > svg { width: 13px; height: 13px; flex: none; color: var(--c-text-c79a2e); }
+    .dh-cmds button { max-width: 100%; border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 650; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+    .dh-cmd { color: var(--c-text-2a2721); }
+    .dh-cmd-edit { color: var(--c-text-1f6feb); margin-left: 4px; }
+    .dh-cmds button:hover { text-decoration: underline; }
+    .deck-progress.stuck .dh-cmds { display: none; }
+    @media (max-width: 760px) { .dh-cmds button { padding: 8px 0; } }
     .dh-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
     .dh-play { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 11px; padding: 10px 18px; background: #1F6FEB; color: #fff; font: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer; box-shadow: 0 8px 20px -10px rgba(31,111,235,0.75); }
     .dh-play:hover:not(:disabled) { background: #1A5FD0; }

@@ -183,6 +183,36 @@ test("deleting a deck on the server unsaves cards left in no deck and keeps the 
   } finally { srv.stop(); }
 });
 
+test("a second commander is saved, survives an older page's changes, and can be cleared", async () => {
+  const srv = await startServer(await mkdtemp(join(tmpdir(), "spellbook-server-")));
+  try {
+    const deck = async (...ops) => (await (await json(srv.base, "/api/app-state/ops", "POST", { ops })).json()).folders[0];
+    const upsert = (folder) => ({ type: "upsertFolder", folder: { id: "d", name: "Deck", ...folder } });
+    assert.deepEqual(await deck(upsert({ commanderId: "a" })), { id: "d", name: "Deck", commanderId: "a" }); // one commander: nothing new is stored
+    assert.equal((await deck(upsert({ commanderId: "a", partnerId: "b" }))).partnerId, "b");
+    assert.deepEqual(await deck(upsert({ name: "Renamed", commanderId: "a" })), { id: "d", name: "Renamed", commanderId: "a", partnerId: "b" });
+    assert.equal((await deck({ type: "setFolders", folders: [{ id: "d", name: "Deck", commanderId: "a" }] })).partnerId, "b");
+    assert.equal((await deck(upsert({ commanderId: "b" }))).partnerId, null);             // never the same card twice
+    assert.equal((await deck(upsert({ commanderId: "a", partnerId: { bad: 1 } }))).partnerId, null);
+    await deck(upsert({ commanderId: "a", partnerId: "b" }));
+    assert.equal((await deck(upsert({ commanderId: "a", partnerId: null }))).partnerId, null);
+  } finally { srv.stop(); }
+});
+
+test("combos: two commanders are searched together, one as before", async () => {
+  const stub = `globalThis.fetch = async (url) => new Response(JSON.stringify({ results: [], next: null, asked: String(url) }), { status: String(url).includes("commanderspellbook") ? 200 : 500 });
+    const real = Response.prototype.json; Response.prototype.json = async function () { const d = await real.call(this); if (d.asked) console.log("ASKED " + decodeURIComponent(d.asked.replace(/\\+/g, " "))); return d; };`;
+  const srv = await startServer(await mkdtemp(join(tmpdir(), "spellbook-server-")), ["--import", `data:text/javascript,${encodeURIComponent(stub)}`]);
+  try {
+    for (const q of ["commander=Krenko", "commander=Tymna&commander=Thrasios", "commander=A%22&commander=&commander=B&commander=C"]) assert.equal((await fetch(`${srv.base}/api/combos?${q}&offset=0`)).status, 200, srv.output());
+    assert.equal((await fetch(`${srv.base}/api/combos?commander=`)).status, 400);
+    const asked = srv.output();
+    assert.match(asked, /[^(]card:"Krenko"/);
+    assert.match(asked, /\(card:"Tymna" or card:"Thrasios"\)/);
+    assert.match(asked, /\(card:"A" or card:"B"\)/);
+  } finally { srv.stop(); }
+});
+
 test("malformed ops are dropped, not saved", async () => {
   const dir = await mkdtemp(join(tmpdir(), "spellbook-server-"));
   const srv = await startServer(dir);

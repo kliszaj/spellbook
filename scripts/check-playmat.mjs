@@ -40,6 +40,11 @@ test("deck list: commander section, then the deck with counts", () => {
   );
 });
 
+test("deck list: two commanders are both under Commander", () => {
+  const two = { commanders: [{ name: "Pir, Imaginative Rascal", qty: 1 }, { name: "Toothy, Imaginary Friend", qty: 1 }], main: [{ name: "Forest", qty: 98 }] };
+  assert.equal(h.playmatDeckList(two), "Commander\n1 Pir, Imaginative Rascal\n1 Toothy, Imaginary Friend\n\nDeck\n98 Forest");
+});
+
 test("deck list: no commander, no Commander header", () => {
   assert.equal(h.playmatDeckList({ main: [{ name: "Island", qty: 20 }] }), "Deck\n20 Island");
 });

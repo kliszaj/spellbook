@@ -202,7 +202,7 @@
       const ci = new Set(commander.color_identity || []);
       const pips = ["W", "U", "B", "R", "G"].filter((x) => ci.has(x));
       const pipHtml = pips.length ? pips.map((x) => `<span class="pip">${MANA_SVG[x.toLowerCase()]}</span>`).join("") : `<span class="pip-c">Colorless</span>`;
-      const offenders = cards.filter((c) => c.id !== commander.id && (c.color_identity || []).some((x) => !ci.has(x)));
+      const offenders = cards.filter((c) => !isCommanderIn(commander, c) && (c.color_identity || []).some((x) => !ci.has(x)));
       const status = offenders.length ? `<span class="ci-warn">⚠ ${offenders.length} outside identity</span>` : `<span class="ci-ok">All cards on-identity</span>`;
       const list = offenders.length ? `<div class="ci-list">${offenders.slice(0, 15).map((c) => esc(c.name)).join(", ")}${offenders.length > 15 ? "…" : ""}</div>` : "";
       return `<div class="da-block da-ci"><div class="da-h">Color identity <span class="ci-pips">${pipHtml}</span></div>${status}${list}</div>`;
@@ -683,12 +683,12 @@
     // Checks one suggested swap against the deck as it is now. `lookup(name)` gives the Scryfall
     // card, null when there is no such card, or undefined while it isn't loaded.
     // state: "ready", "loading", "done" (already swapped) or "drop" (don't show it).
-    function swapStatus(swap, { main, maybe, commanderId, isPinned, colors, lookup }) {
+    function swapStatus(swap, { main, maybe, commander, isPinned, colors, lookup }) {
       const find = (list, name) => list.find((c) => looseName(c.name) === looseName(name)) || null;
       const drop = { state: "drop" };
       const cut = find(main, swap.cut), there = find(main, swap.add);
       if (there) { const was = find(maybe, swap.cut); return !cut && was ? { state: "done", cut: was, add: there } : drop; }
-      if (!cut || cut.id === commanderId || isPinned(cut.id) || /^Basic\b.*\bLand\b/.test(cut.type_line || "")) return drop;
+      if (!cut || isCommanderIn(commander, cut) || isPinned(cut.id) || /^Basic\b.*\bLand\b/.test(cut.type_line || "")) return drop;
       const waiting = find(maybe, swap.add);
       const add = waiting || lookup(swap.add);
       if (add === undefined) return { state: "loading", cut };
@@ -748,7 +748,7 @@
     // it, and at least 10 other cards have to have it.
     function kindredType(cards, qtyOf, commander, tags) {
       const n = new Map();
-      cards.forEach((c) => { if (c !== commander) new Set(subtypesOf(c)).forEach((t) => n.set(t, (n.get(t) || 0) + qtyOf(c))); });
+      cards.forEach((c) => { if (!isCommanderIn(commander, c)) new Set(subtypesOf(c)).forEach((t) => n.set(t, (n.get(t) || 0) + qtyOf(c))); });
       const text = planText(commander);
       const tagged = (tags || []).filter((t) => /^Typal: /.test(t)).map((t) => t.slice(7).toLowerCase());
       const anyKindred = (tags || []).some((t) => KINDRED_TAGS.includes(t));
@@ -766,7 +766,7 @@
     // Lands and the commander are left out, so it also shows what is left without the commander.
     function deckPlan({ cards, commander = null, tags = [], qtyOf = () => 1, profileOf = () => null }) {
       const cmdText = planText(commander);
-      const pool = cards.filter((c) => c !== commander && c.id !== commander?.id && !/\bland\b/i.test((c.type_line || "").split(" // ")[0]))
+      const pool = cards.filter((c) => !isCommanderIn(commander, c) && !/\bland\b/i.test((c.type_line || "").split(" // ")[0]))
         .map((c) => ({ name: c.name, q: qtyOf(c), cmc: Number(c.cmc || 0), tl: (c.type_line || "").toLowerCase(), ot: planText(c), mech: profileOf(c)?.mechanics || [] }));
       const themes = PLAN_THEMES.filter((t) => t.tags.some((x) => tags.includes(x)) || (cmdText && t.cmd.test(cmdText))).map((t) => {
         const has = (c, list) => list.some((m) => c.mech.includes(m));
@@ -936,27 +936,30 @@
       return (inclusion == null ? 0.15 : inclusion) * 60 + synergy * 25 + Math.max(0, roles - 1) * 10 - cmc * 2.5;
     }
     // Scales a count from an N-card library to a 99-card one (projected odds for a pool).
-    function projectTo99(count, N) {
-      return N > 99 ? Math.round((count * 99) / N) : count;
+    // 98 cards when two commanders start outside it.
+    function projectToLibrary(count, N, size = 99) {
+      return N > size ? Math.round((count * size) / N) : count;
     }
     // ── Turns 1–5 simulator (Monte Carlo) ─────────────────────────────
     // Plays the first `turns` turns of `trials` random multiplayer games (you draw on turn 1 too): one land per turn
     // when the hand has one, then casts ramp greedily (cheapest first); every ramp piece
     // (rock, dork, land-fetch spell) adds one mana from the next turn.
     // `library` items: { land: bool, ramp: bool, cmc: number }.
-    function simulateTurns({ library, commanderMv = 0, trials = 4000, turns = 5, rng = Math.random, spells = [] }) {
+    // `commanderMvs`: each commander's mana value. Both wait in the command zone, so each gets its own odds in
+    // `commanders`: { mv, onCurve, byNext }, the chance of enough mana for it by that turn and by the next.
+    function simulateTurns({ library, commanderMvs = [], trials = 4000, turns = 5, rng = Math.random, spells = [] }) {
       // library items: { land, ramp, cmc, produces?: ["U","R"], tapped?: bool }.
       // spells: cheap-spell colour requirements { cmc, req: { U: 2, R: 1 } } to test on curve.
       const COLORS = ["W", "U", "B", "R", "G"];
       const out = {
-        trials, avgMana: Array(turns).fill(0), commanderOnCurve: null, commanderByNext: null, missedDrop: 0, avgLandsT5: 0,
+        trials, avgMana: Array(turns).fill(0), commanders: commanderMvs.map((mv) => ({ mv: Math.round(mv), onCurve: null, byNext: null })), missedDrop: 0, avgLandsT5: 0,
         colorByT2: {}, doubleByT3: {}, spellsOnCurve: null,
       };
       COLORS.forEach((c) => { out.colorByT2[c] = 0; out.doubleByT3[c] = 0; });
       if (!library.length) return out;
-      const mv = Math.round(commanderMv);
       const cheap = spells.filter((s) => s.cmc >= 1 && s.cmc <= turns);
-      let onCurve = 0, byNext = 0, spellHits = 0;
+      const cast = out.commanders.map(() => ({ onCurve: 0, byNext: 0 }));
+      let spellHits = 0;
       const deck = library.slice();
       for (let t = 0; t < trials; t++) {
         // (A >99-card pool needs no down-sampling: the first cards of a shuffled pool are
@@ -967,7 +970,7 @@
           [deck[i], deck[j]] = [deck[j], deck[i]];
         }
         const hand = deck.slice(0, 7);
-        let next = 7, ramp = 0, pendingRamp = 0, missed = false, castTurn = null;
+        let next = 7, ramp = 0, pendingRamp = 0, missed = false;
         const ready = []; // lands usable this turn
         let entering = null; // a tapped land played this turn — usable from the next
         const perTurn = []; // { mana, sources } after each turn's land drop
@@ -988,14 +991,16 @@
           ready.forEach((l) => (l.produces || []).forEach((c) => { if (c in sources) sources[c]++; }));
           perTurn.push({ mana: available, sources });
           out.avgMana[turn - 1] += available;
-          if (castTurn == null && mv > 0 && available >= mv) castTurn = turn;
           let spend = available;
           hand.filter((c) => c.ramp && !c.land).sort((a, b) => a.cmc - b.cmc).forEach((c) => {
             if (c.cmc <= spend) { spend -= c.cmc; pendingRamp++; hand.splice(hand.indexOf(c), 1); }
           });
         }
-        if (castTurn != null && castTurn <= mv) onCurve++;
-        if (castTurn != null && castTurn <= mv + 1) byNext++;
+        out.commanders.forEach(({ mv }, i) => {
+          const turn = mv > 0 ? perTurn.findIndex((t) => t.mana >= mv) + 1 : 0; // 0: never
+          if (turn && turn <= mv) cast[i].onCurve++;
+          if (turn && turn <= mv + 1) cast[i].byNext++;
+        });
         if (missed) out.missedDrop++;
         out.avgLandsT5 += ready.length + (entering ? 1 : 0);
         if (turns >= 2) COLORS.forEach((c) => { if (perTurn[1].sources[c] >= 1) out.colorByT2[c]++; });
@@ -1011,8 +1016,10 @@
       out.avgLandsT5 /= trials;
       COLORS.forEach((c) => { out.colorByT2[c] /= trials; out.doubleByT3[c] /= trials; });
       if (cheap.length) out.spellsOnCurve = spellHits / (trials * cheap.length);
-      if (mv > 0 && mv <= turns) out.commanderOnCurve = onCurve / trials;
-      if (mv > 0 && mv + 1 <= turns) out.commanderByNext = byNext / trials;
+      out.commanders.forEach((c, i) => {
+        if (c.mv > 0 && c.mv <= turns) c.onCurve = cast[i].onCurve / trials;
+        if (c.mv > 0 && c.mv + 1 <= turns) c.byNext = cast[i].byNext / trials;
+      });
       return out;
     }
 
@@ -1482,18 +1489,18 @@
       el.textContent = note;
       el.title = hits.join(", ");
     }
-    const comboCountCache = {}; // commander (lowercased front-face) -> { n, hasMore }
-    async function enhanceCombos(commanderName, folderId) {
-      const key = frontFaceName(commanderName).toLowerCase();
+    const comboCountCache = {}; // commander name(s), lowercased -> { n, hasMore }
+    async function enhanceCombos(commander, folderId) {
+      const names = commanderParts(commander).map((c) => frontFaceName(c.name)), key = names.join(" + ").toLowerCase();
       const apply = (info) => {
         const el = $("#da2-combos");
         if (!el || state.activeFolder !== folderId || !info || !info.n) return;
         el.style.display = "flex";
-        el.innerHTML = `<span class="dot" style="background:#FF9F1C"></span>${info.n}${info.hasMore ? "+" : ""} combo line${info.n === 1 ? "" : "s"} with ${esc(frontFaceName(commanderName))} — open the Combos button to see them`;
+        el.innerHTML = `<span class="dot" style="background:#FF9F1C"></span>${info.n}${info.hasMore ? "+" : ""} combo line${info.n === 1 ? "" : "s"} with ${esc(names.join(" or "))} — open the Combos button ${names.length > 1 ? "on either card " : ""}to see them`;
       };
       if (comboCountCache[key]) return apply(comboCountCache[key]);
       try {
-        const res = await fetch(`/api/combos?commander=${encodeURIComponent(frontFaceName(commanderName))}&offset=0`);
+        const res = await fetch(`/api/combos?${names.map((n) => `commander=${encodeURIComponent(n)}`).join("&")}&offset=0`);
         if (!res.ok) return;
         const d = await res.json();
         const info = { n: (d.combos || []).length, hasMore: Boolean(d.hasMore) };
@@ -1555,7 +1562,7 @@
       const all = getFolderCards(folderId);
       const ctx = {
         main: all.filter((c) => !isMaybe(folderId, c.id)), maybe: all.filter((c) => isMaybe(folderId, c.id)),
-        commanderId: commander?.id, isPinned: (id) => isPinned(folderId, id), colors, lookup: (n) => swapCards.get(looseName(n)),
+        commander, isPinned: (id) => isPinned(folderId, id), colors, lookup: (n) => swapCards.get(looseName(n)),
       };
       return swaps.map((swap) => {
         const x = { swap, ...swapStatus(swap, ctx) };
@@ -1698,7 +1705,7 @@
       const roleCount = new Map();
       ROLE_KEYS.forEach((k) => (roleDetails[k]?.cards || []).forEach((c) => roleCount.set(c.name, (roleCount.get(c.name) || 0) + 1)));
       return inCat
-        .filter((c) => c.id !== commander?.id && !isPinned(folderId, c.id))
+        .filter((c) => !isCommanderIn(commander, c) && !isPinned(folderId, c.id))
         .map((c) => {
           const e = edhrecByName ? edhrecByName.get(edhrecNameKey(c.name)) : null;
           const roles = roleCount.get(c.name) || 0;
@@ -1773,19 +1780,19 @@
     }
 
     // ═══ Opening hand ═══════════════════════════════════════════════
-    // The library: main deck minus the commander, basic lands expanded to their real
+    // The library: main deck minus its commander(s), basic lands expanded to their real
     // quantity (cardQty), matching what you'd actually shuffle up and draw from. Reads
     // state via cardQty, so — unlike hypergeomAtLeast/openingHandOdds/drawRandom — it isn't
     // in the pure @testable block.
-    function openingHandLibrary(cards, folderId, commanderId) {
-      return cards.filter((c) => c.id !== commanderId).flatMap((c) => Array(cardQty(folderId, c.id)).fill(c));
+    function openingHandLibrary(cards, folderId, commander) {
+      return cards.filter((c) => !isCommanderIn(commander, c)).flatMap((c) => Array(cardQty(folderId, c.id)).fill(c));
     }
     // Ramp count for the odds model: the analysis' own ramp role count (AI-profile or
     // rule-based, whichever detectRoleDetails used), minus any land or the commander that
     // slipped in under that role — the library excludes both.
     function rampCountForLibrary(roleDetails, cards, commander) {
       const exclude = new Set(cards.filter(isLandCard).map((c) => c.name));
-      if (commander) exclude.add(commander.name);
+      commanderParts(commander).forEach((c) => exclude.add(c.name));
       return (roleDetails.ramp?.cards || []).reduce((n, rc) => n + (exclude.has(rc.name) ? 0 : rc.qty), 0);
     }
 
@@ -2013,63 +2020,77 @@
     // ═══ New deck dialog: choose a commander ════════════════════════════
     // Opened by "+ New deck" (creates a deck) or the empty-deck screen (sets the commander of
     // that deck). Commanders you own come first; the search covers every legal commander on
-    // Scryfall, most popular first.
-    let ndCtx = null; // { deck, query, ownedOnly, results, picked, themes, numDecks, name, seq }
-    const isCommanderCard = (c) => c && c.legalities?.commander === "legal"
-      && (/Legendary/.test(c.type_line || "") && /Creature/.test((c.type_line || "").split(" // ")[0]) || /can be your commander/i.test(getOracleText(c)));
-    function ownedCommanders(query) {
-      if (!collectionIndex) return [];
+    // Scryfall, most popular first. A commander that may have a second one shows two places; the list then offers
+    // only cards that legally pair with the first. Also opened by "Change" under the deck's name.
+    let ndCtx = null; // { deck, query, ownedOnly, results, picked, partner, slot: "first" | "second", had, themes, numDecks, name, seq }
+    const ndFits = (c) => (ndCtx.slot === "second" ? Boolean(commanderPairing(ndCtx.picked, c)) : c?.legalities?.commander === "legal" && canBeCommander(c));
+    const ndCommander = () => (ndCtx.picked && ndCtx.partner ? pairCommanders(ndCtx.picked, ndCtx.partner) : ndCtx.picked);
+    function ndLocal(cards, query) {
       const q = query.trim().toLowerCase();
-      return collectionIndex.list.map((it) => it.card)
-        .filter((c) => isCommanderCard(c) && (!q || c.name.toLowerCase().includes(q)))
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .slice(0, 12);
+      return cards.filter((c) => ndFits(c) && (!q || c.name.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
     }
-    async function searchCommanders(query) {
-      const q = `is:commander f:commander game:paper${query.trim() ? ` ${query.trim()}` : ""}`;
+    const ownedCommanders = (query) => (collectionIndex ? ndLocal(collectionIndex.list.map((it) => it.card), query).slice(0, 12) : []);
+    const deckSeconds = (query) => (ndCtx.deck && ndCtx.slot === "second" ? ndLocal(getFolderCards(ndCtx.deck.id), query) : []);
+    async function searchCommanders(query, first = null) {
+      const q = first ? `${secondCommanderQuery(first)} f:commander game:paper${query.trim() ? ` (${query.trim()})` : ""}`
+        : `is:commander f:commander game:paper${query.trim() ? ` ${query.trim()}` : ""}`;
       const r = await fetch(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&order=edhrec&unique=cards`);
       if (r.status === 404) return [];
       if (!r.ok) throw new Error("Couldn't reach Scryfall.");
-      return ((await r.json()).data || []).slice(0, 24);
+      // is:commander includes Backgrounds, which can't lead a deck alone
+      const list = ((await r.json()).data || []).filter((c) => (first ? commanderPairing(first, c) : !isBackgroundCard(c) || canBeCommander(c)));
+      return list.slice(0, first ? 60 : 24);
     }
     function ndTile(c) {
       const owned = ownedQty(collectionIndex, c) > 0;
-      const sel = ndCtx.picked && ndCtx.picked.id === c.id;
+      const sel = [ndCtx.picked, ndCtx.partner].some((x) => x && commanderKey(x.name) === commanderKey(c.name));
       return `<button type="button" class="nd-cmd${sel ? " sel" : ""}" data-nd-pick="${esc(c.id)}">
         <span class="nd-art"><img src="${getCardImage(c)}" alt="" loading="lazy">${owned ? `<span class="owned-inline nd-own">Owned</span>` : ""}</span>
         <span class="nd-meta"><b>${esc(frontFaceName(c.name))}</b>${(c.color_identity || []).join("") || "C"}</span>
       </button>`;
     }
+    // One of the two places in the picker: press it to choose that card from the list.
+    function ndSlotHtml(which, c) {
+      const on = ndCtx.slot === which, label = which === "second" ? secondCommanderLabel(ndCtx.picked) : "Choose a commander";
+      return `<div class="nd-slot${on ? " on" : ""}">
+        <button type="button" class="nd-slot-card" data-nd-slot="${which}" aria-pressed="${on}" aria-label="${c ? `Change ${escAttr(c.name)}` : escAttr(label)}">${c ? `<img src="${escAttr(getCardImage(c))}" alt="">` : `<span>${icon("plus")}${esc(label)}</span>`}</button>
+        ${c ? `<button type="button" class="nd-slot-x" data-nd-remove="${which}" aria-label="Remove ${escAttr(c.name)}">Remove</button>` : `<small>Optional</small>`}</div>`;
+    }
     function renderNewDeck() {
       const body = $("#nd-body");
       if (!body || !ndCtx) return;
-      $("#nd-title").textContent = ndCtx.deck ? `Choose a commander for ${ndCtx.deck.name}` : "New deck · choose a commander";
+      const second = ndCtx.slot === "second", one = second ? "a second commander" : "a commander";
+      $("#nd-title").textContent = ndCtx.deck ? `Choose ${one} for ${ndCtx.deck.name}` : `New deck · choose ${one}`;
       const owned = ownedCommanders(ndCtx.query);
       const results = ndCtx.ownedOnly ? [] : ndCtx.results;
-      const p = ndCtx.picked;
+      const inDeck = deckSeconds(ndCtx.query), count = second ? "second commanders" : "commanders";
+      const p = ndCommander(), pairs = canHaveSecondCommander(ndCtx.picked);
+      const canFill = p && !(ndCtx.deck && deckMainTotal(ndCtx.deck.id) >= 100);
       const side = p ? `
-          <span class="nd-art nd-side-art"><img src="${getCardImage(p)}" alt="${esc(p.name)}"></span>
+          ${pairs ? `<div class="nd-pair" role="group" aria-label="Commanders">${ndSlotHtml("first", ndCtx.picked)}${ndSlotHtml("second", ndCtx.partner)}</div>`
+            : `<span class="nd-art nd-side-art"><img src="${getCardImage(p)}" alt="${esc(p.name)}"></span>`}
           <h3>${esc(p.name)}</h3>
-          <div class="da2-vsub">${(p.color_identity || []).join("") || "Colourless"}${ndCtx.numDecks ? ` · ${ndCtx.numDecks.toLocaleString()} decks on EDHREC` : ""}${ownedQty(collectionIndex, p) > 0 ? " · you own it" : ""}</div>
+          <div class="da2-vsub">${(p.color_identity || []).join("") || "Colourless"}${ndCtx.numDecks ? ` · ${ndCtx.numDecks.toLocaleString()} decks on EDHREC` : ""}${p.parts ? ((n) => (n ? ` · you own ${n === 2 ? "both" : "one"}` : ""))(p.parts.filter((c) => ownedQty(collectionIndex, c) > 0).length) : ownedQty(collectionIndex, p) > 0 ? " · you own it" : ""}</div>
           ${ndCtx.themes.length ? `<div class="nd-themes">${ndCtx.themes.slice(0, 6).map((t) => `<span>${esc(t.name)} <em>${t.count}</em></span>`).join("")}</div>` : ""}
           ${ndCtx.deck ? "" : `<label class="nd-name">Deck name<input id="nd-name" value="${esc(ndCtx.name)}" maxlength="80"></label>`}`
         : `<div class="nd-side-empty"><div class="deck-start-crown" aria-hidden="true">${icon("crown")}</div><b>Pick a commander</b><span>Click a card on the left to see it here.</span></div>`;
       body.innerHTML = `
         <div class="nd-layout">
           <div class="nd-main">
-            <div class="nd-search"><span aria-hidden="true">⌕</span><input id="nd-q" type="search" placeholder="Search commanders… e.g. Codie, Atraxa, t:dragon" value="${esc(ndCtx.query)}" autocomplete="off"></div>
+            <div class="nd-search"><span aria-hidden="true">⌕</span><input id="nd-q" type="search" placeholder="${second ? `Search cards that pair with ${escAttr(commanderFront(ndCtx.picked))}…` : "Search commanders… e.g. Codie, Atraxa, t:dragon"}" value="${esc(ndCtx.query)}" autocomplete="off"></div>
             <div class="nd-filters"><div class="nd-seg" role="group" aria-label="Which commanders">
-              <button type="button" data-nd-owned="0" class="${ndCtx.ownedOnly ? "" : "on"}">All commanders</button>
+              <button type="button" data-nd-owned="0" class="${ndCtx.ownedOnly ? "" : "on"}">All ${count}</button>
               <button type="button" data-nd-owned="1" class="${ndCtx.ownedOnly ? "on" : ""}">I own</button></div></div>
-            ${owned.length ? `<div class="da-h nd-h">From your collection</div><div class="nd-results">${owned.map(ndTile).join("")}</div>` : (ndCtx.ownedOnly ? `<div class="da2-vsub">No owned commanders match.${hasCollection() ? "" : " Upload your collection on the Collection tab."}</div>` : "")}
+            ${inDeck.length ? `<div class="da-h nd-h">Already in this deck</div><div class="nd-results">${inDeck.map(ndTile).join("")}</div>` : ""}
+            ${owned.length ? `<div class="da-h nd-h">From your collection</div><div class="nd-results">${owned.map(ndTile).join("")}</div>` : (ndCtx.ownedOnly ? `<div class="da2-vsub">No owned ${count} match.${hasCollection() ? "" : " Upload your collection on the Collection tab."}</div>` : "")}
             ${ndCtx.ownedOnly ? "" : `<div class="da-h nd-h">${ndCtx.searching ? "Searching…" : "Most popular first"}</div>
-              ${ndCtx.error ? `<div class="da2-vsub">${esc(ndCtx.error)}</div>` : `<div class="nd-results">${results.map(ndTile).join("") || `<span class="da2-vsub">No commanders match.</span>`}</div>`}`}
+              ${ndCtx.error ? `<div class="da2-vsub">${esc(ndCtx.error)}</div>` : `<div class="nd-results">${results.map(ndTile).join("") || `<span class="da2-vsub">No ${count} match.</span>`}</div>`}`}
           </div>
-          <aside class="nd-side" aria-live="polite">
+          <aside class="nd-side${p && pairs ? " two" : ""}" aria-live="polite">
             <div class="nd-side-card">${side}</div>
             <div class="nd-side-actions">
-              <button class="af-primary" type="button" data-nd-create="fill" ${p ? "" : "disabled"}>${ndCtx.deck ? "Set & Autofill" : "Create & Autofill"}</button>
-              <button class="btn-plain" type="button" data-nd-create="plain" ${p ? "" : "disabled"}>${ndCtx.deck ? "Set commander" : "Create deck"}</button>
+              ${p && !canFill ? "" : `<button class="af-primary" type="button" data-nd-create="fill" ${p ? "" : "disabled"}>${ndCtx.deck ? "Set & Autofill" : "Create & Autofill"}</button>`}
+              <button class="${p && !canFill ? "af-primary" : "btn-plain"}" type="button" data-nd-create="plain" ${p || ndCtx.had ? "" : "disabled"}>${!ndCtx.deck ? "Create deck" : p?.parts ? "Set both commanders" : p || !ndCtx.had ? "Set commander" : "Save without a commander"}</button>
               <button class="btn-plain" type="button" data-nd-close>Cancel</button>
               <span class="da2-vsub">You can change the commander later with the crown.</span>
             </div>
@@ -2082,7 +2103,7 @@
       ndCtx.searching = true; ndCtx.error = "";
       renderNewDeck();
       refocusNdSearch();
-      searchCommanders(ndCtx.query)
+      searchCommanders(ndCtx.query, ndCtx.slot === "second" ? ndCtx.picked : null)
         .then((list) => { if (ndCtx && seq === ndCtx.seq) { ndCtx.results = list; ndCtx.searching = false; renderNewDeck(); refocusNdSearch(); } })
         .catch((err) => { if (ndCtx && seq === ndCtx.seq) { ndCtx.error = err.message; ndCtx.searching = false; renderNewDeck(); refocusNdSearch(); } });
     }
@@ -2091,23 +2112,50 @@
       if (input && ndCtx?.typing) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
     }
     function openNewDeck({ deck = null } = {}) {
-      ndCtx = { deck, query: "", ownedOnly: false, results: [], picked: null, themes: [], numDecks: 0, name: "", seq: 0, searching: false, error: "", typing: false };
+      const [picked = null, partner = null] = commanderParts(deckCommanderOf(deck));
+      ndCtx = { deck, query: "", ownedOnly: false, results: [], picked, partner, slot: canHaveSecondCommander(picked) ? "second" : "first", had: Boolean(picked), themes: [], numDecks: 0, name: "", seq: 0, searching: false, error: "", typing: false };
       $("#nd-dialog").hidden = false;
       ndRunSearch();
+      if (picked) ndLoadThemes();
       setTimeout(() => $("#nd-q")?.focus(), 0);
     }
     function closeNewDeck() { $("#nd-dialog").hidden = true; ndCtx = null; }
-    async function pickCommander(card) {
+    // Which of the two places the list fills. The list changes with it, so it starts a fresh search.
+    function ndSetSlot(slot) {
+      ndCtx.typing = false;
+      if (ndCtx.slot !== slot) { ndCtx.slot = slot; ndCtx.query = ""; ndCtx.results = []; ndRunSearch(); }
+      $(`[data-nd-slot="${slot}"]`)?.focus({ preventScroll: true });
+    }
+    function ndRemove(which) {
+      const left = which === "first" ? ndCtx.partner : ndCtx.picked;
+      ndCtx.partner = null;
+      ndCtx.picked = left && canBeCommander(left) ? left : null; // a Background can't stay alone
+      ndCtx.slot = "";
+      ndSetSlot(canHaveSecondCommander(ndCtx.picked) ? "second" : "first");
+      ndLoadThemes();
+    }
+    function pickCommander(card) {
       const scroller = $(".nd-main");
       const keep = scroller ? scroller.scrollTop : 0;
-      ndCtx.picked = card;
-      ndCtx.name = frontFaceName(card.name).split(",")[0];
-      ndCtx.themes = []; ndCtx.numDecks = 0; ndCtx.typing = false;
-      renderNewDeck();
+      if (ndCtx.slot === "second") ndCtx.partner = card;
+      else {
+        ndCtx.picked = card;
+        if (!commanderPairing(card, ndCtx.partner)) ndCtx.partner = null;
+        ndCtx.name = frontFaceName(card.name).split(",")[0];
+      }
+      ndCtx.typing = false;
+      const loading = ndLoadThemes();
       if ($(".nd-main")) $(".nd-main").scrollTop = keep;
+      return loading;
+    }
+    async function ndLoadThemes() {
+      const lead = ndCommander();
+      ndCtx.themes = []; ndCtx.numDecks = 0;
+      renderNewDeck();
+      if (!lead) return;
       try {
-        const d = await edhrecPage(card.name);
-        if (ndCtx && ndCtx.picked?.id === card.id) {
+        const d = await edhrecPage(lead.name);
+        if (ndCtx && ndCommander()?.id === lead.id) {
           ndCtx.themes = (d.themes || []).filter((t) => !/companion/i.test(t.slug));
           ndCtx.numDecks = d.numDecks || 0;
           const s = $(".nd-main"), top = s ? s.scrollTop : 0;
@@ -2117,22 +2165,28 @@
       } catch { /* themes are a nice-to-have */ }
     }
     function createFromNewDeck(mode) {
-      const card = ndCtx.picked;
-      if (!card) return;
+      const picks = [ndCtx.picked, ndCtx.partner].filter(Boolean), card = picks[0];
       let deck = ndCtx.deck;
+      if (!card && !ndCtx.had) return;
       if (!deck) {
         deck = createFolder(($("#nd-name")?.value || ndCtx.name || frontFaceName(card.name)).trim());
         if (!deck) return;
       }
-      setCardFolder(card, deck.id, true);
-      if (deck.commanderId !== card.id) setDeckCommander(deck.id, card.id);
+      // A copy the deck already has (another printing, or one in Candidates) is used instead of adding a second.
+      const here = getFolderCards(deck.id), before = commanderParts(deckCommanderOf(deck));
+      const cards = picks.map((c) => here.find((x) => commanderKey(x.name) === commanderKey(c.name)) || c);
+      cards.filter((c) => !here.includes(c)).forEach((c) => setCardFolder(c, deck.id, true));
+      const out = before.filter((c) => !cards.some((x) => x.id === c.id));
+      if (cards.map((c) => c.id).join() !== before.map((c) => c.id).join()) {
+        setDeckCommanders(deck.id, cards, out.length ? `${out.map(commanderFront).join(" and ")} ${out.length > 1 ? "are no longer commanders and stay" : "is no longer a commander and stays"} in the deck.` : "");
+      }
       state.activeFolder = deck.id;
       state.addingClosed = false;
       closeNewDeck();
       if (state.activeTab !== "saved") setActiveTab("saved");
       renderFolderRail();
       renderSavedCards();
-      if (mode === "fill") openAutofill(deck, card);
+      if (mode === "fill") openAutofill(deck, deckCommanderOf(deck));
     }
     document.addEventListener("click", (e) => {
       const dlg = $("#nd-dialog");
@@ -2144,10 +2198,13 @@
       const pick = t.closest("[data-nd-pick]");
       if (pick) {
         const id = pick.dataset.ndPick;
-        const card = [...ndCtx.results, ...ownedCommanders(ndCtx.query)].find((c) => c.id === id);
+        const card = [...ndCtx.results, ...ownedCommanders(ndCtx.query), ...deckSeconds(ndCtx.query)].find((c) => c.id === id);
         if (card) pickCommander(card);
         return;
       }
+      const slot = t.closest("[data-nd-slot]"), remove = t.closest("[data-nd-remove]");
+      if (slot) { ndSetSlot(slot.dataset.ndSlot); return; }
+      if (remove) { ndRemove(remove.dataset.ndRemove); return; }
       const create = t.closest("[data-nd-create]");
       if (create && !create.disabled) createFromNewDeck(create.dataset.ndCreate);
     });
@@ -2243,7 +2300,7 @@
       const bracket = deckBracket[folderId] || 2;
       const fit = (card) => card && card.legalities?.commander === "legal"
         && (card.color_identity || []).every((c) => colors.includes(c))
-        && !inDeck.has(frontFaceName(card.name).toLowerCase()) && card.id !== commander.id
+        && !inDeck.has(frontFaceName(card.name).toLowerCase()) && !isCommanderIn(commander, card)
         && (bracket >= 5 || !detectMassLandDenial([card]));
       const fromList = (l) => l.cards.map((e) => [e, byName.get(e.name.toLowerCase())]).filter(([, c]) => fit(c));
       const main_ = lists.filter((l) => !l.theme);
@@ -2368,7 +2425,7 @@
     }
     async function openAutofill(deck, commander) {
       const dlg = $("#af-dialog");
-      if (!commander) { showToast("Set a commander first: the crown on a legendary creature in the deck."); return; }
+      if (!commander) { showToast("Set a commander first: press the crown on a card that can lead the deck."); return; }
       afCtx = { deck, commander, folderId: deck.id, themes: [], stage: "loading", loadingText: "Loading themes from EDHREC…" };
       afOpts.themes = [];
       dlg.hidden = false;
@@ -2570,7 +2627,7 @@
       return { status: "ready", cards: ranked.map((x) => ({
         card: (x.owned && collectionIndex.byOracle.get(cardOracleId(x.card))?.card) || x.card,
         owned: x.owned,
-        why: x.e ? `in ${Math.round((x.e.inclusion || 0) * 100)}% of ${frontFaceName(ctx.commander.name)} decks` : "widely played",
+        why: x.e ? `in ${Math.round((x.e.inclusion || 0) * 100)}% of ${x.e.from || frontFaceName(ctx.commander.name)} decks` : "widely played",
       })) };
     }
     // Why these cards: name the job you have too much of, when it explains most of the list.

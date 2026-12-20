@@ -159,16 +159,6 @@
       queueOp({ type: "upsertFolder", folder });
       return folder;
     }
-    // Designate (or clear) a deck's commander. Persists via the setFolders op.
-    function setDeckCommander(deckId, cardId) {
-      const deck = state.folders.find((f) => f.id === deckId);
-      if (!deck) return;
-      deck.commanderId = deck.commanderId === cardId ? null : cardId;
-      if (deck.commanderId) setMaybe(deckId, cardId, false); // the commander can never be Maybe
-      saveFolders();
-      queueOp({ type: "upsertFolder", folder: deck });
-      renderSavedCards();
-    }
     function renameFolder(id, name) {
       const f = state.folders.find((x) => x.id === id);
       const n = (name || "").trim();
@@ -265,18 +255,17 @@
       input.addEventListener("blur", () => finish(true));
     }
 
-    // A deck's picture: its commander's art, or null (the CSS placeholder shows).
-    function deckArt(deck) {
-      const card = deck.commanderId && state.savedCards.find((c) => c.id === deck.commanderId);
-      const uris = card && (card.image_uris || card.card_faces?.[0]?.image_uris);
-      return uris ? cachedImg(uris.art_crop || (uris.normal || "").replace("/normal/", "/art_crop/")) || null : null;
+    // A deck's picture: its commander's art, side by side for two, or the CSS placeholder when there is none.
+    function deckArtHtml(deck) {
+      const arts = commanderParts(deckCommanderOf(deck)).map(artCropOf).filter(Boolean);
+      return `<span class="dr-art${arts.length > 1 ? " two" : ""}">${arts.map((art) => `<img src="${escAttr(art)}" alt="" onerror="this.remove()">`).join("")}</span>`;
     }
     function renderDeckRail(decks) {
       const rail = $("#deck-rail");
       const html = `<button type="button" class="dr-btn dr-add" data-rail="new" title="New deck" aria-label="New deck"><span class="dr-tile">${ICON_ADD_PLUS}</span><span class="dr-name" aria-hidden="true">New</span></button>
         <div class="dr-list">${decks.map((d) => {
-          const art = deckArt(d), on = d.id === state.activeFolder;
-          return `<button type="button" class="dr-btn${on ? " active" : ""}" data-rail-deck="${escAttr(d.id)}" aria-label="${escAttr(d.name)}"${on ? ' aria-current="true"' : ""}><span class="dr-art">${art ? `<img src="${escAttr(art)}" alt="" onerror="this.remove()">` : ""}</span><span class="dr-name" aria-hidden="true">${esc(d.name)}</span></button>`;
+          const on = d.id === state.activeFolder;
+          return `<button type="button" class="dr-btn${on ? " active" : ""}" data-rail-deck="${escAttr(d.id)}" aria-label="${escAttr(d.name)}"${on ? ' aria-current="true"' : ""}>${deckArtHtml(d)}<span class="dr-name" aria-hidden="true">${esc(d.name)}</span></button>`;
         }).join("")}</div>
         ${decks.length ? `<button type="button" class="dr-btn dr-all" data-rail="all" title="All decks: names, rename, delete" aria-label="All decks" aria-haspopup="dialog"><span class="dr-tile">${ICON_LIST}</span><span class="dr-name" aria-hidden="true">All</span></button>` : ""}`;
       if (rail._html === html) return; // unchanged: keep the scroll position and loaded pictures
@@ -323,8 +312,8 @@
       const peek = $("#deck-peek"), gliding = peek.classList.contains("show");
       const show = () => {
         if (!btn.isConnected) return;
-        const n = folderCount(id), art = deckArt(deck);
-        peek.innerHTML = `<span class="dr-art">${art ? `<img src="${escAttr(art)}" alt="" onerror="this.remove()">` : ""}</span><b>${esc(deck.name)}</b><small>${n} card${n === 1 ? "" : "s"}</small>`;
+        const n = folderCount(id), pair = commanderParts(deckCommanderOf(deck));
+        peek.innerHTML = `${deckArtHtml(deck)}<b>${esc(deck.name)}</b>${pair.length > 1 ? `<small>${pair.map((c) => esc(commanderFront(c))).join(" + ")}</small>` : ""}<small>${n} card${n === 1 ? "" : "s"}</small>`;
         const rail = $("#side-menu").getBoundingClientRect(), at = btn.getBoundingClientRect();
         const lowest = window.innerHeight - rail.top - peek.offsetHeight - 12;
         if (!gliding) peek.style.transition = "none"; // start at this deck instead of sliding from the last one
@@ -491,19 +480,16 @@
     function openCardContextMenu(card, x, y, { deckActions = true } = {}) {
       contextMenuCard = card;
       const deck = activeDeck();
-      const isCommanderCard = Boolean(deck && deck.commanderId === card.id);
+      const commander = deckCommanderOf(deck), isCommanderCard = isCommanderIn(commander, card);
+      const crown = deckActions && deck ? crownLabel(commander, card) : "";
       const commanderItem = cardContextMenu.querySelector('[data-act="commander"]');
       const maybeItem = cardContextMenu.querySelector('[data-act="maybe"]');
       const removeItem = cardContextMenu.querySelector('[data-act="remove"]');
       const pinItem = cardContextMenu.querySelector('[data-act="pin"]');
       const ownedItem = cardContextMenu.querySelector('[data-act="owned"]');
 
-      if (deckActions && deck && isLegendaryCreature(card)) {
-        commanderItem.style.display = "";
-        commanderItem.textContent = isCommanderCard ? "Unset commander" : "Set as commander";
-      } else {
-        commanderItem.style.display = "none";
-      }
+      commanderItem.style.display = crown ? "" : "none";
+      commanderItem.textContent = crown;
 
       if (deckActions && deck && !isCommanderCard) {
         maybeItem.style.display = "";
@@ -564,7 +550,7 @@
           showDetail(card);
           break;
         case "commander":
-          if (deck) setDeckCommander(deck.id, card.id);
+          if (deck) toggleDeckCommander(deck.id, card);
           break;
         case "maybe":
           if (deck) {

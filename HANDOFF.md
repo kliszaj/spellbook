@@ -14,6 +14,7 @@ feature branches unless they explicitly ask for one.
 
 Most recent work (newest first):
 
+- Two commanders: a deck can have any legal pair (see Commanders). Not viewed in a browser yet.
 - AI search: the server checks the AI's Scryfall query before answering and has the AI
   repair it once on a syntax error, ignored terms or zero results
   (`lib/search-repair.js`); the query shows as plain-English chips you can switch off
@@ -96,7 +97,8 @@ The normal container port is `3000` unless `PORT` is set.
 Important data structures in `state.json`:
 
 - `savedCards`: full Scryfall card snapshots.
-- `folders`: decks, still internally named folders.
+- `folders`: decks, still internally named folders. `commanderId` is the commander;
+  `partnerId` is there only for decks that have had a second one (see Commanders).
 - `membership`: card-to-deck membership.
 - `quantities`: per-deck basic-land counts:
   `{ [folderId]: { [cardId]: count } }`.
@@ -111,11 +113,31 @@ Important data structures in `state.json`:
 Only basic lands are allowed to show and store count values greater than 1.
 Deck size, land count, export, and price calculations are quantity-weighted.
 
+## Commanders
+
+`public/js/13-commanders.js` holds the pairing rules (Comprehensive Rules 702.124, read from each
+card's Scryfall text) and everything that decides who a deck's commander is.
+
+- Always ask `deckCommander(deck, mainCards)` or `deckCommanderOf(deck)`, never `commanderId`. One
+  commander gives the card itself. Two give one combined object: name `"A + B"`, both colour
+  identities and rules texts, and the cards in `parts`. It has no picture or mana value.
+- Compare cards with `isCommanderIn(commander, card)` and loop with `commanderParts(commander)`.
+- `partnerId` is optional, so old decks are stored exactly as before. The server keeps it when a
+  device sends a deck without it (an older page), and `null` clears it. The server checks only its
+  shape; the client ignores a pair that isn't legal, and the extra card is then an ordinary card.
+- Press a crown: `crownResult` decides whether that adds, replaces or removes. Removing a commander
+  leaves the card in the deck, and a Background can't stay as the only commander.
+- EDHREC keeps one page per pair, under one order. The other order answers `{ redirect }`, which
+  `lib/edhrec.js` follows once. A pair without a page uses both commanders' own pages
+  (`combinePages`), where `from` names the commander each play rate belongs to.
+- Cards that let you choose their colour (The Prismatic Piper, Faceless One, Clara Oswald) count as
+  colourless: the choice can't be set yet.
+
 ## Code Layout
 
 - `public/index.html`: markup only. `public/styles.css`: all styles (colour tokens at
   the top, light and dark).
-- `public/js/01-core.js` … `12-app.js`: the client script, split at its section
+- `public/js/01-core.js` … `13-commanders.js`: the client script, split at its section
   headers. It was written as one script — top-level code calls functions defined
   further down — so the server joins the files in name order and serves them as
   **`/app.js`** (re-joined whenever a file changes; no build step). Don't load the files
@@ -209,7 +231,7 @@ How a review runs (`lib/deck-review.js` holds everything but the call itself, wh
   (`ownedForReview`). The prompt says to take the app's numbers as given.
 - **Providers**: both get the same prompt, tags and fields. Anthropic enforces `deckReviewSchema`;
   OpenAI runs in JSON mode with the schema written into the prompt.
-- **Checked on the server** (`checkReviewNames`): cuts must be in the deck and not the commander,
+- **Checked on the server** (`checkReviewNames`): cuts must be in the deck and not a commander,
   pinned or a basic land; adds must not be in it; no card twice; key cards must be in the deck.
 - **Checked in the browser** (`swapStatus`, on every render): the add exists on Scryfall, is
   Commander legal and fits the colours, and the cut still holds for the deck as it is now. This
@@ -234,7 +256,8 @@ incomplete deck as short on everything.
 
 ## Commander Spellbook Combos
 
-`GET /api/combos?commander=<name>&offset=<n>` proxies Commander Spellbook variants.
+`GET /api/combos?commander=<name>&offset=<n>` proxies Commander Spellbook variants. Send
+`commander` twice for combos that use either of two commanders.
 Use `card:"<name>"`, not `commander:"<name>"`, because `commander:` only finds
 combos that require the card in the command zone.
 
@@ -291,7 +314,7 @@ docker compose up -d --build
 ## Tests
 
 `npm test` runs every check: collection, swaps, deck analysis, Play in Playmat, the
-joined client script, the server over HTTP (`scripts/check-server.mjs` starts it on a
+joined client script, the commander pairing rules, the server over HTTP (`scripts/check-server.mjs` starts it on a
 free port with a throwaway `DATA_DIR`, no AI keys) and AI search (repair logic with a
 fake Scryfall and AI, and the query chips). None of them spend AI money.
 

@@ -87,6 +87,15 @@ test("names: a cut must be in the deck, not the commander, not pinned and not a 
   ])), [["Mind Stone", "Toxic Deluge"]]);
 });
 
+test("two commanders: both are sent with their text, and neither can be cut", () => {
+  const pair = body({ commander: "Wilhelt, the Rotcleaver + Mind Stone", commanders: [{ name: "Wilhelt, the Rotcleaver", text: "Zombies" }, { name: "Mind Stone", text: "Rocks" }] });
+  const text = buildReviewContext(pair);
+  assert.match(text, /Commander 1 of 2: Wilhelt, the Rotcleaver — Zombies\nCommander 2 of 2: Mind Stone — Rocks/);
+  const r = checkReviewNames(normalizeDeckReview({ swaps: ["Wilhelt, the Rotcleaver", "Mind Stone", "Brazen Borrower"].map((cut, i) => ({ cut, add: `Add ${i}`, reason: "r" })) }), pair);
+  assert.deepEqual(r.swaps.map((s) => s.cut), ["Brazen Borrower // Petty Theft"]);
+  assert.match(buildReviewContext(body()), /^Commander: Wilhelt, the Rotcleaver — Legendary Creature/m); // one commander reads as before
+});
+
 test("names: an add already in the deck is dropped, also by its front face", () => {
   assert.deepEqual(pairs(checked([["Mind Stone", "brazen borrower"], ["Mind Stone", "Gravecrawler"]])), []);
 });

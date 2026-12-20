@@ -13,7 +13,7 @@
     function deckPath(deck, cards, pre = {}) {
       const folderId = deck.id;
       const s = pre.s || computeDeckStats(cards, folderId);
-      const commander = pre.commander !== undefined ? pre.commander : (deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null);
+      const commander = pre.commander !== undefined ? pre.commander : deckCommander(deck, cards);
       const colors = deckColors(cards, commander);
       const tags = deckReviewCache[folderId]?.data?.identityTags;
       const profile = pre.profile || effectiveDeckProfile(Array.isArray(tags) ? tags : []);
@@ -25,7 +25,7 @@
       const steps = [];
 
       steps.push(commander
-        ? { key: "commander", label: "Commander", sub: commander.name, done: true, title: `Commander: ${commander.name}`, note: "Change it from the empty-deck screen or the card's crown." }
+        ? { key: "commander", label: commander.parts ? "Commanders" : "Commander", sub: commander.name, done: true, title: `${commander.parts ? "Commanders" : "Commander"}: ${commander.name}`, note: "Change it with the crown on a card." }
         : { key: "commander", label: "Commander", sub: "Not set", done: false, title: "Pick a commander", note: "Everything else is built around it.", action: { label: "Choose a commander", run: () => openNewDeck({ deck }) } });
 
       const roleShort = short((k) => PATH_ROLE_KEYS.includes(k));
@@ -205,14 +205,12 @@
       if (t.role === "fill") return computeDeckStats(cards, deck.id).total;
       if (t.role === "cheap") return computeDeckStats(cards, deck.id).curve.slice(0, 3).reduce((a, b) => a + b, 0);
       if (t.role.startsWith("source-")) {
-        const commander = deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
-        return colorSourceStats(cards, deck.id, deckColors(cards, commander)).find((x) => x.c === t.role.slice(7))?.have || 0;
+        return colorSourceStats(cards, deck.id, deckColors(cards, deckCommander(deck, cards))).find((x) => x.c === t.role.slice(7))?.have || 0;
       }
       return countsFromRoleDetails(detectRoleDetails(cards, deck.id, profilesFromCache(cards)))[t.role] || 0;
     }
     function deckIdentity(deck) {
-      if (!deck?.commanderId) return null;
-      const cmd = state.savedCards.find((c) => c.id === deck.commanderId);
+      const cmd = deckCommanderOf(deck);
       return cmd ? new Set(cmd.color_identity || []) : null;
     }
     function renderBuildTarget() {
@@ -285,7 +283,7 @@
       el.innerHTML = Array.from({ length: n }, () => `<div class="card-skeleton" aria-hidden="true"></div>`).join("");
     }
 
-    function renderDeckProgress({ name, colors, s, grade, path = null, own = null, autofill = null }) {
+    function renderDeckProgress({ name, colors, s, grade, commander = null, path = null, own = null, autofill = null }) {
       const el = $("#deck-progress");
       if (!el) return;
       lastDeckPath = path;
@@ -302,7 +300,7 @@
       el.innerHTML = `
         <div class="dh">
           <div class="dh-ring ${ringTone}" title="${s.total} of 100"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="${R}"/><circle class="v" cx="26" cy="26" r="${R}" stroke-dasharray="${C * frac} ${C}"/></svg><b>${s.total}</b></div>
-          <div class="dh-t"><div class="dh-name">${esc(name)}${colors.length ? manaPipsHtml(colors) : ""}</div><small><span class="${over ? "over" : ""}">${status}</span> · ${s.lands} lands · avg MV ${s.avgMv.toFixed(1)} · €${s.price.toFixed(2)}${own ? ` · own ${own.owned} of ${own.total}` : ""}</small></div>
+          <div class="dh-t"><div class="dh-name">${esc(name)}${colors.length ? manaPipsHtml(colors) : ""}</div><small><span class="${over ? "over" : ""}">${status}</span> · ${s.lands} lands · avg MV ${s.avgMv.toFixed(1)} · €${s.price.toFixed(2)}${own ? ` · own ${own.owned} of ${own.total}` : ""}</small>${commanderLineHtml(commander)}</div>
           <div class="dh-actions">
             <button type="button" class="dh-play" data-playtest title="Open this deck in Playmat" ${s.total ? "" : "disabled"}>${icon("play", { filled: true })}<span>Playtest</span></button>
           </div>
@@ -438,21 +436,23 @@
           Object.entries(coloredPipCounts(c)).forEach(([col, n]) => { if (n > 0) req[col] = n; });
           return { cmc: Math.round(c.cmc), req };
         });
-      const mv = commander ? Math.round(commander.cmc || 0) : 0;
-      const r = simulateTurns({ library: lib, commanderMv: mv, trials: 4000, spells });
-      daTurnsPaint = () => { const at = $("#da2-sim"); if (at) at.innerHTML = turnsHtml(r, { library, commander, mv, colors, spells, odds }); };
+      const r = simulateTurns({ library: lib, commanderMvs: commanderParts(commander).map((c) => c.cmc || 0), trials: 4000, spells });
+      daTurnsPaint = () => { const at = $("#da2-sim"); if (at) at.innerHTML = turnsHtml(r, { library, commander, colors, spells, odds }); };
       daTurnsPaint();
     }
     // Each turn: the mana you can expect, what it can pay for, and the odds that matter then.
-    function turnsHtml(r, { library, commander, mv, colors, spells, odds }) {
+    function turnsHtml(r, { library, commander, colors, spells, odds }) {
       const pct = (p) => `${Math.round(p * 100)}%`, bad = (tone) => (tone === "bad" ? ` class="low"` : "");
       const pip = (c) => `<span class="da2-srcpip da2-sb-${c.toLowerCase()}" aria-hidden="true">${MANA_SVG[c.toLowerCase()]}</span>`;
       const cards = [...new Map(library.filter((c) => !playableAsLand(c)).map((c) => [c.id, c])).values()].sort((a, b) => a.name.localeCompare(b.name));
-      const doubles = colors.filter((c) => spells.some((s) => s.req[c] >= 2)), name = commander ? esc(frontFaceName(commander.name)) : "";
+      const doubles = colors.filter((c) => spells.some((s) => s.req[c] >= 2));
       const each = (list, values, good, word) => list.map((c) => `<span class="mn-col" title="${word} ${COLOUR_WORD[c]}">${pip(c)}<b${values[c] < good ? ` class="low"` : ""}>${pct(values[c])}</b></span>`).join("");
       const marks = { 1: [], 2: [], 3: [], 4: [], 5: [] }, add = (t, html) => marks[t]?.push(html);
-      if (commander && r.commanderOnCurve != null) add(mv, `<b${bad(oddsTone("commanderOnCurve", r.commanderOnCurve))}>${pct(r.commanderOnCurve)}</b> chance to cast ${name}`);
-      if (commander && r.commanderByNext != null) add(mv + 1, `<b${bad(oddsTone("commanderOnCurve", r.commanderByNext))}>${pct(r.commanderByNext)}</b> chance you could cast ${name} by now`);
+      commanderParts(commander).forEach((c, i) => { // two commanders each get their own odds: either one could come first
+        const { mv, onCurve, byNext } = r.commanders[i], name = esc(frontFaceName(c.name));
+        if (onCurve != null) add(mv, `<b${bad(oddsTone("commanderOnCurve", onCurve))}>${pct(onCurve)}</b> chance to cast ${name}`);
+        if (byNext != null) add(mv + 1, `<b${bad(oddsTone("commanderOnCurve", byNext))}>${pct(byNext)}</b> chance you could cast ${name} by now`);
+      });
       add(1, `<b${bad(oddsTone("keepableLands", odds.keepableLands))}>${pct(odds.keepableLands)}</b> of opening hands have 2–5 lands`);
       if (colors.length) add(2, `${each(colors, r.colorByT2, 0.65, "Chance of having")}<br>chance of having each colour`);
       if (doubles.length) add(3, `${each(doubles, r.doubleByT3, 0.45, "Chance of two sources of")}<br>chance of having two of a colour`);
@@ -487,7 +487,7 @@
       if (!cards.length) { dA.style.display = "none"; dA.innerHTML = ""; hideDeckProgress(); return; }
       const folderId = deck ? deck.id : state.activeFolder;
       const s = computeDeckStats(cards, folderId);
-      const commander = deck && deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
+      const commander = deckCommander(deck, cards);
       const colors = deckColors(cards, commander);
       const deckName = deck ? deck.name : "All saved cards";
 
@@ -495,7 +495,7 @@
       if (s.total < ANALYSIS_MIN_CARDS) {
         // Below a near-complete count, targets calibrated for a 100-card deck would flag
         // everything as "short", so the analysis stays hidden; the progress card says when it unlocks.
-        renderDeckProgress({ name: deckName, colors, s, grade: null, own, path: deck ? deckPath(deck, cards) : null, autofill: deck ? () => openAutofill(deck, commander) : null });
+        renderDeckProgress({ name: deckName, colors, commander, s, grade: null, own, path: deck ? deckPath(deck, cards) : null, autofill: deck ? () => openAutofill(deck, commander) : null });
         dA.style.display = "none";
         dA.innerHTML = "";
         return;
@@ -538,7 +538,7 @@
       const reviewing = daReviewInFlight.has(folderId);
 
       const cb = colorBalanceFor(cards, folderId, colors, sources);
-      renderDeckProgress({ name: deckName, colors, s, own, grade: s.total >= 90 ? grade.letter : null, path: deck ? deckPath(deck, cards, { s, counts, sources, profile, commander }) : null });
+      renderDeckProgress({ name: deckName, colors, commander, s, own, grade: s.total >= 90 ? grade.letter : null, path: deck ? deckPath(deck, cards, { s, counts, sources, profile, commander }) : null });
       const gaps = deck ? deckGaps(grade.items, s.total) : [];
       // EDHREC numbers rank the cuts; this repaints the panel once they arrive.
       const ed = commander && gaps.some((g) => g.kind === "cut") ? ensureEdhrecLoaded(commander.name, folderId) : null;
@@ -610,16 +610,16 @@
       wireTargetRows();
       wireDeckProfileLine(deck, cards, folderId);
       enhanceBracket(cards, folderId);
-      if (commander) enhanceCombos(commander.name, folderId);
+      if (commander) enhanceCombos(commander, folderId);
       ensureDeckProfiles(deck, cards, folderId);
       // Free, no network — real decks only (this branch never runs otherwise).
       if (deck) {
-        const library = openingHandLibrary(cards, folderId, deck.commanderId || null);
+        const library = openingHandLibrary(cards, folderId, commander);
         const ramp = rampCountForLibrary(roleDetails, cards, commander);
-        // A >100-card pool is judged as if already trimmed: same ratios, 99-card library.
-        const N = library.length;
-        const odds = openingHandOdds({ N: Math.min(N, 99), lands: projectTo99(s.lands, N), ramp: projectTo99(ramp, N), commanderMv: commander ? (commander.cmc || 0) : undefined });
-        renderOpeningHandSection(library, odds, { projected: N > 99 });
+        // A >100-card pool is judged as if already trimmed: same ratios, a 99-card library (98 with two commanders).
+        const N = library.length, size = commander?.parts ? 98 : 99;
+        const odds = openingHandOdds({ N: Math.min(N, size), lands: projectToLibrary(s.lands, N, size), ramp: projectToLibrary(ramp, N, size) });
+        renderOpeningHandSection(library, odds, { projected: N > size });
         renderSimSection(library, roleDetails, commander, colors, odds);
         renderLandSwaps(folderId, cards, colors, cb.lands, cb.balance);
       }
@@ -680,6 +680,7 @@
             cards: payload,
             commander: commander?.name || "",
             commanderText: commander ? `${commander.type_line || ""} :: ${getOracleText(commander)}` : "",
+            ...(commander?.parts ? { commanders: commander.parts.map((c) => ({ name: c.name, text: `${c.type_line || ""} :: ${getOracleText(c)}` })) } : {}),
             colorIdentity: colors,
             deckSize: numbers.total,
             ...reviewNumbers(numbers.items, numbers.gaps),
@@ -753,7 +754,7 @@
       $("#detail-flip-btn").style.display = isDoubleFaced(card) ? "" : "none";
       const maybeBtn = $("#detail-maybe-btn");
       const detailDeck = activeDeck();
-      if (detailDeck && cardFolders(card.id).includes(detailDeck.id) && detailDeck.commanderId !== card.id) {
+      if (detailDeck && cardFolders(card.id).includes(detailDeck.id) && !isCommanderIn(deckCommanderOf(detailDeck), card)) {
         maybeBtn.textContent = isMaybe(detailDeck.id, card.id) ? "Move to main deck" : "Move to Candidates";
         maybeBtn.style.display = "";
       } else {
@@ -762,12 +763,6 @@
       detailCombosBtn.style.display = cardShowsCombos(card) ? "" : "none";
       detailEdhrecBtn.style.display = cardShowsCombos(card) ? "" : "none";
       $("#detail-panel").classList.remove("empty");
-    }
-
-    // Only legendary creatures can be a deck's commander.
-    function isLegendaryCreature(card) {
-      const t = (card.type_line || "").toLowerCase();
-      return t.includes("legendary") && t.includes("creature");
     }
 
     // Show the Combos button for any card that could take part in a combo — i.e.

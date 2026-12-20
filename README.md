@@ -14,7 +14,7 @@ into `/app.js`), no build step.
 ### Layout
 - **Full-width tabs** — no permanent side panels. Recent searches drop down from the search
   field, and the All cards button on Collection opens the binder list.
-- **Deck rail** — a slim strip of deck pictures (the commander's art, or a gray planeswalker
+- **Deck rail** — a slim strip of deck pictures (the commander's art, half each for two, or a gray planeswalker
   symbol if there's no commander) with **+** at the top for a new deck. The list button at the
   end opens all decks by name, to rename or delete. Hovering a deck shows a
   card with its art, name and size. On phones the strip runs along the top and the selected
@@ -35,12 +35,20 @@ into `/app.js`), no build step.
 ### Decks
 - **Decks** — organize saved cards into decks; a card can live in several. Cross-device
   sync keeps them in step (see Persistence).
-- **Commander** — crown any legendary creature as a deck's commander.
+- **Commander** — press the crown on a card that can lead a deck, or pick one when you start it.
+- **Two commanders** — decks can have any legal pair: Partner, Partner with, Friends forever and
+  the other named kinds, a commander that chooses a Background plus that Background, or a Doctor
+  and a companion. When the first commander allows a second, the deck's header and the New deck
+  dialog offer it and list only cards that fit. The crown also adds a fitting card already in the
+  deck. **Change** in the header swaps or removes either one. Colours, the 100-card count, odds,
+  suggestions, combos, Goldfish and the AI review all use both.
 - **Basic-land quantities** — a basic land carries a per-deck count (e.g. `Forest ×14`)
   via an editable badge, instead of storing duplicates. Counts feed deck size, land
   count, price, and export.
 - **Import / export** — paste a decklist (quantities, set codes, comments, DFCs all
-  handled) to build a deck; export the visible cards as a Cardmarket/Moxfield list.
+  handled) to build a deck; export the visible cards as a Cardmarket/Moxfield list, or the whole
+  deck with its commanders marked. A list that marks its commanders, under a `Commander` heading
+  or with `*CMDR*`, sets them when the deck has none.
 - **EDHREC** — jump to a card's EDHREC page.
 - **Download** — save a card's print-resolution image (Scryfall PNG, 745×1040 —
   roughly 300 DPI at real card size) for printing proxies. Double-faced cards
@@ -167,7 +175,7 @@ straight away.
 
 What gets sent:
 
-- The commander and the main deck as a plain list with quantities (`1 Sol Ring`,
+- The commander (or both) and the main deck as a plain list with quantities (`1 Sol Ring`,
   `14 Forest`), under `Commander` and `Deck` headings.
   Candidates (cards set aside outside the 100) are left out.
 - The list travels in the URL fragment (`/import#deck=…`, base64url JSON with the deck

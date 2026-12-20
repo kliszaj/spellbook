@@ -15,7 +15,7 @@
         act("Go to Collection", () => go("collection"));
         act("New deck", () => openNewDeck());
         if (deck) {
-          const cmd = deck.commanderId ? state.savedCards.find((c) => c.id === deck.commanderId) : null;
+          const cmd = deckCommanderOf(deck);
           act(`Autofill ${deck.name}`, () => { go("saved"); openAutofill(deck, cmd); });
           act(`Goldfish ${deck.name}`, () => openGoldfish(deck));
           if (deckMainTotal(deck.id) >= ANALYSIS_MIN_CARDS) act(`AI review of ${deck.name}`, () => { go("saved"); deckSection = "deck"; renderSavedCards(); openDetails("ai"); $("#da-review-btn")?.click(); });

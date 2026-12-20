@@ -81,10 +81,10 @@
       return p;
     }
     let gf = null; // the current game
-    let gfDeck = null, gfCards = null, gfCmd = null, gfUid = 0;
+    let gfDeck = null, gfCards = null, gfCmds = [], gfUid = 0; // gfCmds: the deck's commanders, none, one or two
     const gfShuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     function gfNew(silent = false) {
-      const g = { lib: gfShuffle(gfCards.map((p) => ({ ...p, id: ++gfUid }))), hand: [], bf: [], gy: [], cmdIn: Boolean(gfCmd), tax: 0, turn: 0, life: 40, landPlayed: false, pool: 0, log: [], mulls: 0, phase: "mull", kill: null, pending: [] };
+      const g = { lib: gfShuffle(gfCards.map((p) => ({ ...p, id: ++gfUid }))), hand: [], bf: [], gy: [], cmds: gfCmds.map(() => ({ in: true, tax: 0 })), turn: 0, life: 40, landPlayed: false, pool: 0, log: [], mulls: 0, phase: "mull", kill: null, pending: [] };
       gfDraw(g, 7);
       if (!silent) g.log.push({ t: 0, msg: "Shuffled and drew 7." });
       return g;
@@ -98,17 +98,21 @@
       for (const p of srcs) { if (n <= 0) break; p.tapped = true; const m = p.makes || p.dork || 1; if (m > n) g.pool += m - n; n -= m; }
     }
     const gfCanPlay = (g, c) => g.phase === "main" && !g.kill && (c.kind === "land" ? !g.landPlayed : gfAvail(g) >= c.cmc);
-    const gfCanCmd = (g) => g.cmdIn && g.phase === "main" && !g.kill && gfAvail(g) >= gfCmd.cmc + g.tax;
-    function gfPlay(g, c, fromCmd = false) {
+    // Both commanders start in the command zone and are cast separately, each with its own tax.
+    const gfCanCmd = (g, i) => Boolean(g.cmds[i]?.in) && g.phase === "main" && !g.kill && gfAvail(g) >= gfCmds[i].cmc + g.cmds[i].tax;
+    const gfCmdAt = (id) => gfCmds.findIndex((c) => c.id === id);
+    // cmd: which commander is cast from the command zone; leave it out for a card from the hand.
+    function gfPlay(g, c, cmd = -1) {
+      const fromCmd = cmd >= 0, tax = fromCmd ? g.cmds[cmd].tax : 0;
       if (c.kind === "land") {
         g.landPlayed = true; g.hand = g.hand.filter((x) => x !== c); g.bf.push({ ...c, tapped: Boolean(c.etbTapped) });
         g.log.push({ t: g.turn, msg: `Played <b>${esc(c.name)}</b>${c.etbTapped ? " (tapped)" : ""}.` });
         return;
       }
-      const cost = c.cmc + (fromCmd ? g.tax : 0);
+      const cost = c.cmc + tax;
       if (gfAvail(g) < cost) return;
       gfPay(g, cost);
-      if (fromCmd) { g.cmdIn = false; c = { ...gfCmd, id: "cmd" }; } else g.hand = g.hand.filter((x) => x !== c);
+      if (fromCmd) g.cmds[cmd].in = false; else g.hand = g.hand.filter((x) => x !== c);
       const notes = [];
       if (c.draws) { gfDraw(g, c.draws); notes.push(`drew ${c.draws}`); }
       if (c.fetchLand) {
@@ -119,7 +123,7 @@
       }
       if (c.kind === "spell") g.gy.push(c);
       else g.bf.push({ ...c, tapped: false, sick: c.kind === "creature" && !c.haste, attacked: false, fromCmd });
-      g.log.push({ t: g.turn, msg: `Cast <b>${esc(c.name)}</b>${fromCmd ? ` from the command zone (tax ${g.tax})` : ""}${notes.length ? ` (${notes.join(", ")})` : ""}.` });
+      g.log.push({ t: g.turn, msg: `Cast <b>${esc(c.name)}</b>${fromCmd ? ` from the command zone (tax ${tax})` : ""}${notes.length ? ` (${notes.join(", ")})` : ""}.` });
     }
     const gfAttackers = (g) => g.bf.filter((p) => p.kind === "creature" && !p.sick && !p.tapped && !p.attacked && p.pow > 0);
     function gfAttack(g) {
@@ -161,7 +165,8 @@
       for (let guard = 0; guard < 25; guard++) {
         const ramp = g.hand.filter((c) => (c.kind === "rock" || c.dork || c.fetchLand) && gfAvail(g) >= c.cmc).sort((a, b) => a.cmc - b.cmc)[0];
         if (ramp) { gfPlay(g, ramp); continue; }
-        if (gfCanCmd(g)) { gfPlay(g, gfCmd, true); continue; }
+        const cmd = gfCmds.map((c, i) => i).filter((i) => gfCanCmd(g, i)).sort((a, b) => gfCmds[b].cmc - gfCmds[a].cmc)[0];
+        if (cmd != null) { gfPlay(g, gfCmds[cmd], cmd); continue; }
         const spell = g.hand.filter((c) => c.kind !== "land" && (c.kind !== "spell" || c.draws) && gfAvail(g) >= c.cmc).sort((a, b) => b.cmc - a.cmc)[0];
         if (spell) { gfPlay(g, spell); continue; }
         break;
@@ -182,8 +187,9 @@
       const lands = g.bf.filter((p) => p.kind === "land").length;
       el("gf-sub").textContent = g.phase === "mull" ? "Opening hand" : `Turn ${g.turn}${g.kill ? " · goldfish dead" : ""}`;
       el("gf-life-m").textContent = `${g.life} life`;
-      el("gf-tax").innerHTML = gfCmd ? `tax <b>${g.tax}</b>` : "";
-      el("gf-cmd").innerHTML = !gfCmd ? `<span class="gf-muted">No commander set</span>` : g.cmdIn ? gfCardHtml({ ...gfCmd, id: "cmd" }, gfCanCmd(g) ? "can" : "cant") : `<span class="gf-muted">On the battlefield</span>`;
+      const zone = gfCmds.map((c, i) => ({ c, i })).filter(({ i }) => g.cmds[i].in);
+      el("gf-tax").innerHTML = gfCmds.length ? `tax <b>${g.cmds.map((x) => x.tax).join(" / ")}</b>` : "";
+      el("gf-cmd").innerHTML = !gfCmds.length ? `<span class="gf-muted">No commander set</span>` : zone.map(({ c, i }) => gfCardHtml(c, gfCanCmd(g, i) ? "can" : "cant")).join("") || `<span class="gf-muted">On the battlefield</span>`;
       el("gf-lib").textContent = g.lib.length;
       el("gf-gyn").textContent = g.gy.length;
       el("gf-gy").innerHTML = g.gy.map((c) => `<span class="gf-chip">${esc(c.name)}</span>`).join("") || `<span class="gf-muted">Empty</span>`;
@@ -192,7 +198,7 @@
       el("gf-power").textContent = pow ? `${pow} power on board` : "";
       el("gf-landn").textContent = `${lands} land${lands === 1 ? "" : "s"}`;
       el("gf-handn").textContent = g.hand.length;
-      const cmdInHand = isPhone() && gfCmd && g.cmdIn && g.phase === "main" ? gfCardHtml({ ...gfCmd, id: "cmd" }, gfCanCmd(g) ? "can cmd" : "cant cmd") : "";
+      const cmdInHand = isPhone() && g.phase === "main" ? zone.map(({ c, i }) => gfCardHtml(c, gfCanCmd(g, i) ? "can cmd" : "cant cmd")).join("") : "";
       el("gf-hand").innerHTML = cmdInHand + g.hand.map((c) => gfCardHtml(c, gfCanPlay(g, c) ? "can" : "cant")).join("");
       el("gf-life").textContent = g.life;
       el("gf-life").classList.toggle("low", g.life <= 10);
@@ -239,11 +245,11 @@
     }
     function openGoldfish(deck) {
       const cards = getFolderCards(deck.id).filter((c) => !isMaybe(deck.id, c.id));
-      const cmdCard = deck.commanderId ? cards.find((c) => c.id === deck.commanderId) : null;
+      const commander = deckCommander(deck, cards);
       gfDeck = deck;
-      gfCmd = cmdCard ? { ...gfProfile(cmdCard), id: "cmd" } : null;
+      gfCmds = commanderParts(commander).map((c, i) => ({ ...gfProfile(c), id: `cmd${i}` }));
       gfCards = [];
-      cards.forEach((c) => { if (c.id === deck.commanderId) return; const q = cardQty(deck.id, c.id); const p = gfProfile(c); for (let i = 0; i < q; i++) gfCards.push(p); });
+      cards.forEach((c) => { if (isCommanderIn(commander, c)) return; const q = cardQty(deck.id, c.id); const p = gfProfile(c); for (let i = 0; i < q; i++) gfCards.push(p); });
       if (gfCards.length < 20) { showToast("Add more cards before goldfishing — the deck needs at least 20."); return; }
       gf = gfNew();
       document.getElementById("gf-deckname").textContent = deck.name;
@@ -256,14 +262,14 @@
     function closeGoldfish() { document.getElementById("gf").hidden = true; document.body.classList.remove("gf-open"); gfCloseSheet(); }
     let gfSheetId = null;
     function gfOpenSheet(id) {
-      const c = id === "cmd" ? { ...gfCmd, id: "cmd" } : gf.hand.find((x) => String(x.id) === id);
+      const cmd = gfCmdAt(id), c = cmd >= 0 ? gfCmds[cmd] : gf.hand.find((x) => String(x.id) === id);
       if (!c) return;
       gfSheetId = id;
       document.getElementById("gf-sheet-card").innerHTML = gfCardHtml(c, "big");
-      const ok = id === "cmd" ? gfCanCmd(gf) : gfCanPlay(gf, c);
+      const ok = cmd >= 0 ? gfCanCmd(gf, cmd) : gfCanPlay(gf, c);
       const b = document.getElementById("gf-sheet-play");
       b.disabled = !ok;
-      b.textContent = c.kind === "land" ? (ok ? "Play land" : "Land already played") : ok ? `Cast (${c.cmc + (id === "cmd" ? gf.tax : 0)} mana)` : "Not enough mana";
+      b.textContent = c.kind === "land" ? (ok ? "Play land" : "Land already played") : ok ? `Cast (${c.cmc + (cmd >= 0 ? gf.cmds[cmd].tax : 0)} mana)` : "Not enough mana";
       document.getElementById("gf-sheet").hidden = false; document.getElementById("gf-sheet-scrim").hidden = false;
     }
     function gfCloseSheet() { document.getElementById("gf-sheet").hidden = true; document.getElementById("gf-sheet-scrim").hidden = true; }
@@ -273,7 +279,7 @@
       document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !root.hidden) { if (!document.getElementById("gf-sheet").hidden) gfCloseSheet(); else closeGoldfish(); } });
       document.getElementById("gf-sheet-scrim").addEventListener("click", gfCloseSheet);
       document.getElementById("gf-sheet-close").addEventListener("click", gfCloseSheet);
-      document.getElementById("gf-sheet-play").addEventListener("click", () => { if (gfSheetId === "cmd") gfPlay(gf, gfCmd, true); else { const c = gf.hand.find((x) => String(x.id) === gfSheetId); if (c) gfPlay(gf, c); } gfCloseSheet(); gfRender(); });
+      document.getElementById("gf-sheet-play").addEventListener("click", () => { const cmd = gfCmdAt(gfSheetId); if (cmd >= 0) gfPlay(gf, gfCmds[cmd], cmd); else { const c = gf.hand.find((x) => String(x.id) === gfSheetId); if (c) gfPlay(gf, c); } gfCloseSheet(); gfRender(); });
       root.addEventListener("click", (e) => {
         if (!gf) return;
         const act = e.target.closest("[data-gf]")?.dataset.gf;
@@ -290,7 +296,8 @@
         if (cardEl.closest("#gf-mhand")) { const c = gf.hand.find((x) => String(x.id) === id); if (!c || !gf.mulls) return; gf.pending.includes(c) ? (gf.pending = gf.pending.filter((x) => x !== c)) : gf.pending.length < Math.min(gf.mulls, 7) && gf.pending.push(c); return gfRender(); }
         if (cardEl.closest("#gf-hand") && isPhone()) return gfOpenSheet(id);
         if (cardEl.closest("#gf-hand, #gf-cmd")) {
-          if (id === "cmd") { if (gfCanCmd(gf)) gfPlay(gf, gfCmd, true); }
+          const cmd = gfCmdAt(id);
+          if (cmd >= 0) { if (gfCanCmd(gf, cmd)) gfPlay(gf, gfCmds[cmd], cmd); }
           else { const c = gf.hand.find((x) => String(x.id) === id); if (c && gfCanPlay(gf, c)) gfPlay(gf, c); }
           return gfRender();
         }
