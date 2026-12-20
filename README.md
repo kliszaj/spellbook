@@ -10,6 +10,15 @@ Single-page app: Node/Express backend (`server.js`), all UI + client state in
 
 ## Features
 
+### Layout
+- **Full-width tabs** — no permanent side panels. Recent searches drop down from the search
+  field, and the Collection title opens the binder list.
+- **Deck rail** — a slim strip of deck pictures (the commander's art, or a gray planeswalker
+  symbol if there's no commander) with **+** at the top for a new deck. The list button at the
+  end opens all decks by name, to rename or delete. On phones the strip runs along the top.
+- **Card details** slide over from the right. **←/→** step through the cards, **Esc** closes,
+  and the pin keeps them open beside the cards. On Decks the same panel holds the maybeboard.
+
 ### Search
 - **Natural-language search** — type "creatures that give all my creatures trample"
   instead of memorizing Scryfall syntax. Translated by an LLM (Anthropic or OpenAI).
@@ -38,20 +47,26 @@ Single-page app: Node/Express backend (`server.js`), all UI + client state in
 Heuristic-first and instant (no tokens), with an optional AI pass:
 - **Health grade** — a transparent, rule-based letter from weighted checks (lands,
   curve, color sources, role quotas), with a details drawer.
+- **Game plan check** — reads the plan from the commander's rules text and the deck's tags,
+  then counts the cards that serve it and the payoffs that work without the commander. Not
+  graded when the plan isn't clear. Win conditions count toward the grade once most of the
+  deck has AI card profiles. Targets come from
+  [the deck heuristics](docs/commander-deck-heuristics.md).
 - **Archetype-aware targets** — the deck's tags (auto-detected or edited) blend into a
   composite lens, so a graveyard-aristocrats deck is judged against *both* archetypes.
 - **Role coverage radar** — ramp / draw / removal / wipes / interaction / tutors /
   graveyard hate / protection vs. targets.
 - **Mana curve** and **color distribution** — sources you have vs. pip demand per color.
-- **Power bracket** — the official Commander bracket (1–5), derived from the Game
-  Changers list (Scryfall `is:gamechanger`) and mass-land-denial signals.
+- **Power bracket** — the lowest official Commander bracket the deck fits (December 2026
+  rules), from the Game Changers list (Scryfall `is:gamechanger`), its fast-mana
+  category, extra-turn cards and mass land denial. Two-card combos aren't checked.
 - **Win conditions & combo lines** — game-enders detected, plus combos your commander
   appears in (Commander Spellbook).
 - **AI Review** (opt-in button) — refines role counts, writes a verdict, and suggests
   cards to trim. Cached per deck so re-opening never re-spends tokens.
 
 ### Commander combos
-- A **Combos** panel (Focus view) loads the top combos a card appears in from the
+- A **Combos** panel (in the card details) loads the top combos a card appears in from the
   [Commander Spellbook](https://commanderspellbook.com/) API — pieces, steps, and a
   link to the full combo.
 
@@ -67,7 +82,7 @@ Heuristic-first and instant (no tokens), with an optional AI pass:
     same file twice doesn't double-count.
   Card details are looked up on Scryfall (only new cards on later syncs); if Scryfall
   rate-limits, Spellbook waits and retries.
-- **View Swaps** — Select any card and press **View Swaps** in the focus panel to see
+- **View Swaps** — Select any card and press **View Swaps** in the card details to see
   cards you own that could replace it, each with a match % and a one-line reason.
   Matches are budget stand-ins: a weaker card that does the same job still counts, and
   the % says how close it is. Inside a deck, matches respect the commander's colors and
@@ -163,3 +178,10 @@ A natural-language search is roughly a fraction of a cent; prompt caching drops 
 queries further. Deck analysis is free by default — only the optional **AI Review**
 button spends tokens, and its result is cached per deck. Scryfall and Commander
 Spellbook are free.
+
+## Credits
+
+The symbol for decks without a commander (`public/commander-placeholder.svg`) is adapted from
+[MTG (PW)](https://commons.wikimedia.org/wiki/File:MTG_(PW).svg) by RekonDog, licensed
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changes: editor metadata
+removed, shown in gray.

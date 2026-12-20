@@ -9,7 +9,7 @@ const BEGIN = "// @testable analysis-helpers begin";
 const END = "// @testable analysis-helpers end";
 if (!html.includes(BEGIN) || !html.includes(END)) throw new Error("analysis helper markers not found in public/index.html");
 const block = html.split(BEGIN)[1].split(END)[0];
-const h = Function(`${block}; return { gapSummary, chipGroups, rolesFromProfile, isWincon, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, edhrecPicks, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds };`)();
+const h = Function(`${block}; return { gapSummary, chipGroups, rolesFromProfile, isWincon, deckPlan, planChecks, isWinconText, roleGradeWeight, hypergeomAtLeast, openingHandOdds, drawRandom, commanderSlug, edhrecPicks, escAttr, oddsTone, typicalCurve, typeTargetsFor, suggestBasicSplit, trimBudget, cutKeepScore, projectTo99, simulateTurns, pickStaples, landEntersTapped, colorBalance, suggestLandCuts, pairLandSwaps, planAutofill, autofillNeeds, estimateBracket, bracketRoom, isExtraTurnText };`)();
 
 // Mirrors the shape of a computeGrade(...) item, trimmed to the fields gapSummary and
 // chipGroups actually read.
@@ -161,6 +161,62 @@ test("openingHandOdds: keepable stays in [0,1] and tracks landsIn7 minus the P(>
   assert.ok(odds.keepableLands >= 0 && odds.keepableLands <= 1);
   const atLeast6 = h.hypergeomAtLeast(N, lands, 7, 6);
   assert.ok(odds.keepableLands >= odds.landsIn7 - atLeast6 - 1e-9);
+});
+
+// classifyRoleCard sits outside the helpers block but only needs its functions.
+const roleSrc = html.slice(html.indexOf("function classifyRoleCard("), html.indexOf("// AI card profiles are canonical"));
+const classifyRoleCard = Function(`${block}; ${roleSrc}; return classifyRoleCard;`)();
+
+test("openingHandOdds: counts the turn-1 draw (multiplayer)", () => {
+  const odds = h.openingHandOdds({ N: 99, lands: 38, ramp: 11, commanderMv: 4 });
+  assert.ok(Math.abs(odds.rampByT2 - h.hypergeomAtLeast(99, 11, 9, 1)) < 1e-12);
+  assert.ok(Math.abs(odds.commanderOnCurve - h.hypergeomAtLeast(99, 49, 11, 4)) < 1e-12);
+});
+
+test("counterspells are interaction only, and interaction weighs half", () => {
+  const roles = classifyRoleCard({ type_line: "Instant", oracle_text: "Counter target spell." });
+  assert.ok(roles.interaction && !roles.removal);
+  const kill = classifyRoleCard({ type_line: "Instant", oracle_text: "Destroy target creature." });
+  assert.ok(kill.interaction && kill.removal);
+  assert.equal(h.roleGradeWeight("interaction", { interaction: 1 }), 0.5);
+  assert.equal(h.roleGradeWeight("removal", { removal: 1.2 }), 1.2);
+});
+
+test("isWinconText: finishers yes, stall, drawbacks and small pumps no", () => {
+  for (const t of ["You win the game.", "Each opponent loses X life, where X is your devotion to black.", "Creatures you control gain trample and get +X/+X until end of turn."]) assert.ok(h.isWinconText(t), t);
+  for (const t of ["You can't lose the game and your opponents can't win the game.", "You lose the game.", "Creatures you control get +1/+1.", "Target creature gets +3/+3 until end of turn."]) assert.ok(!h.isWinconText(t), t);
+});
+
+const firja = { id: "cmd", name: "Firja, Judge of Valor", type_line: "Legendary Creature — Angel Cleric", cmc: 5, oracle_text: "Flying, lifelink\nWhenever you cast your second spell each turn, look at the top three cards of your library." };
+const many = (n, card) => Array.from({ length: n }, (_, i) => ({ id: `${card.name}${i}`, name: `${card.name} ${i}`, cmc: 2, oracle_text: "", ...card, ...{ name: `${card.name} ${i}` } }));
+
+test("deckPlan: reads the plan from the commander; leaves out lands and the commander", () => {
+  const cards = [firja, ...many(20, { name: "Bear", type_line: "Creature — Bear" }), ...many(5, { name: "Payoff", type_line: "Enchantment", cmc: 4, oracle_text: "Whenever you cast a creature spell, draw a card." }), ...many(30, { name: "Plains", type_line: "Basic Land — Plains", cmc: 0 })];
+  const plan = h.deckPlan({ cards, commander: firja });
+  assert.deepEqual(plan.themes, ["Casting two spells a turn"]);
+  assert.equal(plan.cards, 25);
+  assert.equal(plan.payoffCount, 5);
+});
+
+test("deckPlan: null when too few cards back the theme, and reminder text is ignored", () => {
+  assert.equal(h.deckPlan({ cards: [firja, ...many(5, { name: "Bear", type_line: "Creature — Bear" })], commander: firja }), null);
+  const intimidate = { ...firja, oracle_text: "Intimidate (This creature can't be blocked except by artifact creatures.)" };
+  assert.equal(h.deckPlan({ cards: [intimidate, ...many(20, { name: "Rock", type_line: "Artifact" })], commander: intimidate }), null);
+});
+
+test("deckPlan: typal needs the commander or a tag to name the type; quantities count", () => {
+  const lord = { id: "lord", name: "Lord", type_line: "Legendary Creature — Elf", cmc: 3, oracle_text: "Other Elves you control get +1/+1." };
+  const cards = [lord, { id: "e", name: "Rat Elf", type_line: "Creature — Elf", cmc: 1, oracle_text: "" }];
+  assert.deepEqual(h.deckPlan({ cards, commander: lord, qtyOf: () => 15 }).themes, ["Elf typal"]);
+  assert.equal(h.deckPlan({ cards: [{ ...lord, oracle_text: "Vigilance" }, cards[1]], commander: { ...lord, oracle_text: "Vigilance" }, qtyOf: () => 15 }), null);
+});
+
+test("planChecks: no plan or unprofiled win conditions are left out, never failed", () => {
+  const keys = (o) => h.planChecks(o).map((c) => c.key);
+  assert.deepEqual(keys({ curve: [1, 5, 10, 10, 8, 5, 2, 1] }), ["cheap", "expensive"]);
+  assert.deepEqual(keys({ plan: { themes: ["Tokens"], cards: 20, payoffCount: 4 }, wincons: ["A"] }), ["plan", "payoffs", "wincons"]);
+  assert.equal(h.planChecks({ wincons: [], tags: ["Voltron"] })[0].lo, 1);
+  assert.ok(h.planChecks({ plan: { themes: ["Tokens"], cards: 0, payoffCount: 0 }, wincons: [], curve: Array(8).fill(0) }).every((c) => c.weight < 0.7), "fuzzy checks never count as critical");
 });
 
 test("openingHandOdds: commanderOnCurve is absent without a commander mana value", () => {
@@ -511,6 +567,40 @@ test("planAutofill: onlyOwned leaves slots short; Game Changers need allowance",
   assert.equal(owned.steps[0].short, 2);
   const b3 = h.planAutofill({ gcAllowance: 1, steps: [{ key: "draw", need: 3, pool }] });
   assert.ok(b3.steps[0].picks.some((p) => p.name === "Rhystic Study"));
+});
+
+test("estimateBracket follows the December 2026 limits", () => {
+  const b = (gcNames, extra = {}) => h.estimateBracket({ gcNames, ...extra }).bracket;
+  const gcs = (n) => Array.from({ length: n }, (_, i) => `Game Changer ${i}`);
+  assert.deepEqual([0, 1, 3, 4, 6, 7].map((n) => b(gcs(n))), [2, 3, 3, 4, 4, 5]);
+  assert.equal(b(["Ancient Tomb"]), 4); // fast mana isn't allowed in bracket 3
+  assert.equal(b(["Ancient Tomb", "Mox Opal", "Gaea's Cradle"]), 4);
+  assert.equal(b(["Ancient Tomb", "Mox Opal", "Gaea's Cradle", "Mana Vault"]), 5);
+  assert.deepEqual([b([], { extraTurns: 1 }), b([], { extraTurns: 2 })], [2, 4]);
+  assert.equal(b([], { massLandDenial: true }), 5);
+});
+
+test("bracketRoom: what still fits without raising the bracket", () => {
+  assert.deepEqual(h.bracketRoom(2), { gc: 0, fast: 0, turns: 1 });
+  assert.deepEqual(h.bracketRoom(3, { gcNames: ["Rhystic Study"], extraTurns: 1 }), { gc: 2, fast: 0, turns: 0 });
+  assert.deepEqual(h.bracketRoom(4, { gcNames: ["Mox Opal", "Rhystic Study"] }), { gc: 4, fast: 2, turns: Infinity });
+});
+
+test("isExtraTurnText: your extra turns count, an opponent's don't", () => {
+  assert.ok(h.isExtraTurnText("Take an extra turn after this one."));
+  assert.ok(h.isExtraTurnText("Target player takes two extra turns after this one."));
+  assert.ok(!h.isExtraTurnText("After that turn, that player takes an extra turn."));
+  assert.ok(!h.isExtraTurnText("If a player would begin an extra turn, that player skips that turn instead."));
+});
+
+test("autofill and staples keep fast mana and extra turns within their own limits", () => {
+  const pool = [c("Mox Opal", 99, { gc: true }), c("Rhystic Study", 90, { gc: true }), c("Time Warp", 80, { turn: true }), c("Temporal Mastery", 70, { turn: true }), c("Opt", 10)];
+  const names = (o) => h.planAutofill({ steps: [{ key: "rest", need: 5, pool }], ...o }).steps[0].picks.map((p) => p.name);
+  assert.deepEqual(names({ gcAllowance: 3, turnAllowance: 1 }), ["Rhystic Study", "Time Warp", "Opt"]);
+  assert.deepEqual(names({ gcAllowance: 3, fastAllowance: 1 }), ["Mox Opal", "Rhystic Study", "Time Warp", "Temporal Mastery", "Opt"]);
+  const edhrec = [{ name: "Mox Opal", inclusion: 0.6, category: "Artifacts" }];
+  const staples = (o) => h.pickStaples({ colors: ["U"], edhrec, gameChangers: new Set(["mox opal"]), gcAllowance: 3, ...o }).includes("Mox Opal");
+  assert.deepEqual([staples({}), staples({ fastAllowance: 1 })], [false, true]);
 });
 
 test("autofillNeeds: an empty deck gets role targets, themes and the rest up to 100 minus lands", () => {

@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Spellbook layout options</title>
+<style>
+:root { --bg:#F7F6F1; --panel:#FFFEFA; --ink:#181715; --mid:#5E5A51; --soft:#777167; --line:rgba(31,29,25,.12); --hover:#EFEEE7; --blue:#1F6FEB; --blue-bg:#E5EFFF; --amber:#FF9F1C; --green:#2F7D4F; --dot:rgba(24,23,21,.13); }
+* { box-sizing:border-box; margin:0; padding:0; }
+html, body { height:100%; overflow:hidden; }
+body { font-family:"Satoshi","Geist","Aptos",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif; color:var(--ink); background:#DEDCD3; display:flex; flex-direction:column; }
+button { font:inherit; color:inherit; background:none; border:0; cursor:pointer; text-align:left; }
+button:focus-visible, input:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
+svg { width:18px; height:18px; display:block; flex:none; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+
+/* Prototype controls (not part of the app) */
+.proto { background:#22211E; color:#F3F1EA; padding:10px 16px; display:flex; align-items:center; gap:10px 18px; flex-wrap:wrap; flex:none; }
+.seg { display:flex; gap:2px; padding:3px; border-radius:10px; background:#37352F; }
+.seg button { padding:7px 12px; border-radius:8px; font-size:13px; font-weight:650; color:#CBC7BB; white-space:nowrap; }
+.seg button[aria-pressed=true] { background:#F3F1EA; color:#181715; }
+.proto p { flex:1 1 300px; font-size:13px; line-height:1.4; color:#CBC7BB; }
+.proto output { font-size:13px; font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; }
+@media (max-width:760px) { .proto { padding:8px 10px; gap:8px; } .proto .dev { display:none; } .proto p { flex-basis:100%; font-size:12px; } .proto output { display:none; } .seg { width:100%; } .seg button { flex:1; text-align:center; padding:9px 4px; font-size:12.5px; } }
+
+.stage { flex:1; min-height:0; display:grid; place-items:stretch; }
+.stage.phone { place-items:center; padding:14px; }
+.app { position:relative; overflow:hidden; display:flex; flex-direction:column; min-height:0; min-width:0; container-type:inline-size; background:radial-gradient(circle,var(--dot) 0 1px,transparent 1.35px) 0 0/22px 22px,var(--bg); }
+.stage.phone .app { width:390px; height:min(100%,800px); border-radius:34px; border:8px solid #22211E; }
+
+/* App frame */
+.top { height:64px; flex:none; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:0 24px; border-bottom:1px solid var(--line); background:rgba(247,246,241,.9); z-index:5; }
+.top h1 { font-size:24px; font-weight:850; letter-spacing:-.03em; }
+.pills { display:flex; gap:4px; }
+.pills button { padding:8px 16px; border-radius:999px; font-size:14px; font-weight:650; color:var(--mid); }
+.pills button:hover { background:var(--hover); }
+.pills button.on { background:var(--blue); color:#fff; }
+.top .r { justify-self:end; color:var(--mid); display:flex; gap:6px; }
+.ico { width:36px; height:36px; border-radius:10px; display:grid; place-items:center; color:var(--mid); flex:none; }
+.ico:hover { background:var(--hover); color:var(--ink); }
+.ico.on { background:var(--blue-bg); color:var(--blue); }
+.shell { flex:1; min-height:0; display:grid; grid-template-columns:0 minmax(0,1fr) 0; transition:grid-template-columns .24s cubic-bezier(.2,.7,.2,1); }
+.main { grid-column:2; overflow:auto; padding:20px 24px 40px; min-width:0; scrollbar-gutter:stable; }
+.left { grid-column:1; grid-row:1; }
+.right { grid-column:3; grid-row:1; }
+.left, .right { background:var(--panel); overflow:auto; min-width:0; }
+.tabbar, .scrim, .tray { display:none; }
+
+/* Shared content */
+.titlebar { display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+.titlebar h2 { font-size:22px; font-weight:800; letter-spacing:-.02em; }
+.picker { display:flex; align-items:center; gap:10px; padding:6px 12px 6px 6px; border-radius:14px; border:1px solid var(--line); background:var(--panel); font-size:18px; font-weight:750; letter-spacing:-.01em; min-height:48px; max-width:100%; }
+.picker:hover { border-color:rgba(31,29,25,.28); }
+.picker span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.picker svg { color:var(--blue); }
+.thumb { width:36px; height:36px; border-radius:10px; object-fit:cover; background:var(--hover); flex:none; display:grid; place-items:center; font-size:13px; font-weight:800; color:var(--mid); overflow:hidden; }
+.btn { display:inline-flex; align-items:center; gap:8px; padding:9px 14px; min-height:40px; border-radius:11px; border:1px solid var(--line); background:var(--panel); font-size:13.5px; font-weight:650; white-space:nowrap; }
+.btn:hover { background:var(--hover); }
+.btn.on { background:var(--blue-bg); border-color:transparent; color:var(--blue); }
+.btn.pri { background:var(--blue); border-color:var(--blue); color:#fff; }
+.btn b { font-variant-numeric:tabular-nums; }
+.push { margin-left:auto; }
+.field { position:relative; display:flex; align-items:center; gap:10px; padding:5px 6px 5px 16px; border-radius:14px; border:1px solid var(--line); background:var(--panel); margin-bottom:14px; }
+.field input { flex:1; min-width:0; border:0; outline:0; background:none; font:inherit; font-size:16px; padding:9px 0; }
+.field:focus-within { border-color:var(--blue); }
+.drop { position:absolute; left:-1px; right:-1px; top:calc(100% + 6px); z-index:4; padding:6px; border-radius:14px; background:var(--panel); border:1px solid var(--line); box-shadow:0 24px 50px -24px rgba(28,24,18,.5); display:none; }
+.field:focus-within .drop { display:block; }
+.chips { display:flex; gap:8px; margin-bottom:14px; overflow-x:auto; scrollbar-width:none; }
+.chip { padding:8px 13px; min-height:36px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:13px; font-weight:600; white-space:nowrap; color:var(--mid); }
+.chip:hover { background:var(--hover); } .chip.on { background:var(--blue-bg); color:var(--blue); border-color:transparent; }
+.over { display:grid; grid-template-columns:minmax(0,1fr) minmax(200px,320px); gap:24px; align-items:end; padding:18px; border-radius:16px; background:var(--panel); border:1px solid var(--line); margin-bottom:16px; }
+.over h3 { font-size:17px; font-weight:750; letter-spacing:-.01em; line-height:1.3; text-wrap:balance; }
+.over p { font-size:13.5px; color:var(--mid); margin-top:6px; line-height:1.5; }
+.curve { display:flex; align-items:flex-end; gap:6px; height:76px; }
+.curve div { flex:1; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px; height:100%; font-size:11px; color:var(--soft); font-variant-numeric:tabular-nums; }
+.curve i { width:100%; background:var(--blue); border-radius:4px 4px 0 0; min-height:2px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; }
+.card { display:block; width:100%; border-radius:14px; }
+.card .im { display:block; aspect-ratio:488/680; border-radius:13px; overflow:hidden; background:#DAD6CA; position:relative; box-shadow:0 10px 26px -18px rgba(0,0,0,.6); }
+.card img { width:100%; height:100%; object-fit:cover; display:block; position:relative; }
+.card .im em { position:absolute; inset:0; display:grid; place-items:center; padding:14px; text-align:center; font-style:normal; font-weight:700; color:var(--mid); }
+.card .cap { display:flex; justify-content:space-between; gap:8px; padding:8px 4px 2px; font-size:13px; font-weight:650; }
+.card .cap span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.card .cap span:last-child { color:var(--soft); font-variant-numeric:tabular-nums; }
+.card.sel .im { outline:3px solid var(--blue); outline-offset:2px; }
+.card:hover .im { box-shadow:0 18px 34px -18px rgba(0,0,0,.7); }
+
+/* Lists: decks, binders, recents */
+.list { padding:14px; }
+.list h4, .mb h4 { font-size:13px; font-weight:700; color:var(--soft); padding:4px 10px 8px; display:flex; justify-content:space-between; }
+.row { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:6px 10px; border-radius:10px; font-size:14px; font-weight:600; color:var(--mid); }
+.row:hover { background:var(--hover); color:var(--ink); }
+.row.on { background:var(--blue-bg); color:var(--blue); }
+.row span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.row small { font-size:12px; font-variant-numeric:tabular-nums; color:var(--soft); }
+.row.add { color:var(--blue); }
+
+/* Card details and maybeboard */
+.dh { display:flex; align-items:center; gap:4px; padding:10px 10px 6px 16px; position:sticky; top:0; background:var(--panel); z-index:1; }
+.dh strong { flex:1; font-size:14px; }
+.det { padding:4px 18px 20px; }
+.det img { width:70%; max-width:230px; display:block; margin:0 auto 14px; border-radius:12px; }
+.det h3 { font-size:18px; font-weight:800; letter-spacing:-.01em; line-height:1.25; }
+.det .ty { font-size:13px; color:var(--mid); margin:3px 0 10px; }
+.det .or { font-size:13.5px; line-height:1.5; white-space:pre-line; padding-top:10px; border-top:1px solid var(--line); }
+.det .pr { display:flex; justify-content:space-between; font-size:13px; padding:10px 0; color:var(--mid); }
+.det .pr b { color:var(--ink); }
+.acts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; }
+.acts .btn { justify-content:center; }
+.empty { padding:40px 24px; text-align:center; color:var(--soft); font-size:14px; line-height:1.5; }
+.mb { padding:10px 12px 18px; border-top:1px solid var(--line); }
+.mb .row { cursor:default; } .mb .row button { padding:6px 10px; border-radius:8px; font-size:13px; color:var(--blue); font-weight:650; }
+.mb .row button:hover { background:var(--blue-bg); }
+.x-nav, .pin { display:grid; }
+
+/* TODAY: both panels always there */
+.app[data-o=now] .shell { grid-template-columns:340px minmax(0,1fr) 340px; gap:18px; padding:18px 18px 0; }
+.app[data-o=now] .left, .app[data-o=now] .right { border:1px solid var(--line); border-radius:16px; align-self:start; max-height:calc(100% - 18px); }
+.app[data-o=now] .main { padding:0 0 40px; }
+.app[data-o=now] .pin, .app[data-o=now] .close { display:none; }
+
+/* A: picker in the title, details slide over (or pin) */
+.app[data-o=a] .left { position:absolute; top:142px; left:24px; width:320px; max-height:calc(100% - 170px); z-index:9; border-radius:16px; border:1px solid var(--line); box-shadow:0 30px 60px -26px rgba(28,24,18,.5); display:none; }
+.app[data-o=a] .left.open { display:block; }
+.app[data-o=a] .right { position:absolute; right:0; top:64px; bottom:0; width:360px; z-index:8; border-left:1px solid var(--line); box-shadow:-24px 0 50px -30px rgba(28,24,18,.5); transform:translateX(105%); visibility:hidden; transition:transform .24s cubic-bezier(.2,.7,.2,1), visibility .24s; }
+.app[data-o=a] .right.open { transform:none; visibility:visible; }
+.app[data-o=a].pinned .shell { grid-template-columns:0 minmax(0,1fr) 360px; }
+.app[data-o=a].pinned .right { box-shadow:none; }
+
+/* B: slim rail, details push the cards aside only while open */
+.app[data-o=b] .shell { grid-template-columns:68px minmax(0,1fr) 0; }
+.app[data-o=b].det-open .shell { grid-template-columns:68px minmax(0,1fr) 360px; }
+.app[data-o=b] .left { border-right:1px solid var(--line); overflow:hidden auto; scrollbar-width:none; }
+.app[data-o=b] .right { border-left:1px solid var(--line); }
+.app[data-o=b]:not(.det-open) .right { visibility:hidden; }
+.app[data-o=b] .pin { display:none; }
+.rail { display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 0; }
+.rail .rb { width:48px; height:48px; border-radius:14px; display:grid; place-items:center; color:var(--mid); }
+.rail .rb:hover { background:var(--hover); } .rail .rb.on { box-shadow:0 0 0 2.5px var(--blue); }
+.rail .thumb { width:40px; height:40px; }
+.fly { position:absolute; z-index:9; top:76px; left:78px; width:300px; max-height:calc(100% - 96px); overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:16px; box-shadow:0 30px 60px -26px rgba(28,24,18,.5); display:none; }
+.fly.open { display:block; }
+
+/* C: deck shelf, details beside the card, maybeboard tray */
+.app[data-o=c] .left { display:none; }
+.app[data-o=c] .right { position:absolute; z-index:9; width:480px; max-height:min(440px,calc(100% - 90px)); border-radius:18px; border:1px solid var(--line); box-shadow:0 34px 70px -26px rgba(28,24,18,.6); display:none; }
+.app[data-o=c] .right.open { display:block; }
+.app[data-o=c] .pin { display:none; }
+.shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:16px; }
+.deck { border-radius:18px; overflow:hidden; background:var(--panel); border:1px solid var(--line); display:block; width:100%; }
+.deck:hover { border-color:rgba(31,29,25,.3); }
+.deck img { width:100%; aspect-ratio:16/8; object-fit:cover; display:block; background:var(--hover); }
+.deck div { padding:12px 16px 14px; } .deck strong { display:block; font-size:16px; } .deck small { font-size:13px; color:var(--soft); }
+.deck.new { display:grid; place-items:center; min-height:150px; color:var(--blue); font-weight:650; }
+@container (min-width:761px) {
+  .app[data-o=c] .det.wide { display:grid; grid-template-columns:170px 1fr; gap:18px; }
+  .app[data-o=c] .det.wide img { width:100%; margin:0; }
+  .app[data-o=c] .det .acts { margin-top:12px; }
+}
+.app[data-o=c].has-tray .tray { display:block; flex:none; border-top:1px solid var(--line); background:var(--panel); z-index:6; }
+.tray > button { display:flex; align-items:center; gap:10px; width:100%; min-height:46px; padding:8px 24px; font-size:14px; font-weight:700; }
+.tray > button small { font-size:13px; color:var(--soft); font-weight:600; }
+.tray > button svg { margin-left:auto; transition:transform .2s; } .tray.open > button svg { transform:rotate(180deg); }
+.tray .tl { display:none; gap:12px; overflow-x:auto; padding:4px 24px 16px; } .tray.open .tl { display:flex; }
+.tray .ti { width:116px; flex:none; font-size:12.5px; font-weight:650; } .tray .ti img { width:100%; border-radius:8px; display:block; aspect-ratio:488/680; background:#DAD6CA; }
+.tray .ti button { color:var(--blue); padding:8px 2px; }
+.strip { display:none; }
+
+/* Phone (container width, so it works in the frame and on a real phone) */
+@container (max-width:760px) {
+  .top { height:54px; padding:0 14px; grid-template-columns:1fr auto; } .top h1 { font-size:21px; } .pills { display:none; }
+  .tabbar { display:grid; grid-template-columns:repeat(3,1fr); flex:none; border-top:1px solid var(--line); background:rgba(247,246,241,.96); padding:6px 10px calc(8px + env(safe-area-inset-bottom,0px)); z-index:7; }
+  .tabbar button { display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 0; font-size:11px; font-weight:600; color:var(--soft); } .tabbar button.on { color:var(--blue); }
+  .app .shell, .app.pinned .shell, .app.det-open .shell { display:block !important; padding:0 !important; overflow:hidden; }
+  .app .main { height:100%; padding:12px 10px 24px !important; scrollbar-gutter:auto; }
+  .grid { grid-template-columns:1fr 1fr; gap:10px; } .card .cap { font-size:12px; }
+  .over { grid-template-columns:1fr; padding:14px; gap:14px; } .shelf { grid-template-columns:1fr; }
+  .titlebar h2 { font-size:19px; } .picker { font-size:16px; flex:1 1 100%; } .picker svg { margin-left:auto; }
+  .titlebar .push { margin-left:0; }
+  .pin { display:none !important; } .close { display:grid !important; }
+  .scrim.open { display:block; position:absolute; inset:0; background:rgba(15,15,25,.38); z-index:20; }
+  .app .left, .app .right, .app .fly { position:absolute !important; left:0 !important; right:0 !important; top:auto !important; bottom:0 !important; width:auto !important; max-height:84% !important; z-index:21 !important; border:0 !important; border-radius:22px 22px 0 0 !important; box-shadow:0 -14px 44px -18px rgba(0,0,0,.45) !important; padding-bottom:env(safe-area-inset-bottom,0px); display:block !important; visibility:visible !important; transform:translateY(105%) !important; transition:transform .28s cubic-bezier(.2,.7,.2,1) !important; }
+  .app .left.open, .app .right.open, .app .fly.open { transform:none !important; }
+  .app[data-o=b] .left { display:none !important; }
+  .strip { display:flex; gap:10px; overflow-x:auto; margin-bottom:12px; scrollbar-width:none; padding:3px; }
+  .strip button { width:60px; flex:none; font-size:11px; font-weight:600; text-align:center; color:var(--mid); }
+  .strip .thumb { width:52px; height:52px; border-radius:16px; margin:0 auto 5px; } .strip button.on .thumb { box-shadow:0 0 0 2.5px var(--blue); } .strip button.on { color:var(--blue); }
+  .strip span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* B on phone: a half sheet, so the cards above stay visible and tappable */
+  .app[data-o=b] .right { max-height:52% !important; }
+  .app[data-o=b] .det.wide { display:grid; grid-template-columns:112px 1fr; gap:14px; } .app[data-o=b] .det.wide img { width:100%; margin:0; }
+  .app[data-o=b].det-open .main { padding-bottom:420px !important; }
+  .tray > button { padding:8px 16px; } .tray .tl { padding:4px 16px 14px; } .tray .ti { width:92px; }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="proto">
+  <div class="seg" id="opts" role="group" aria-label="Layout option">
+    <button data-opt="now">Today</button><button data-opt="a">A · Full width</button><button data-opt="b">B · Slim rail</button><button data-opt="c">C · Deck shelf</button>
+  </div>
+  <div class="seg dev" id="devs" role="group" aria-label="Screen size"><button data-dev="desktop">Desktop</button><button data-dev="phone">Phone</button></div>
+  <p id="desc"></p><output id="meter"></output>
+</div>
+<div class="stage" id="stage"><div class="app" id="app">
+  <div class="top"><h1>Spellbook</h1><div class="pills" id="pills"></div><div class="r"><button class="ico" aria-label="Search everything"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div></div>
+  <div class="shell"><aside class="left" id="left" aria-label="Choose"></aside><div class="main" id="main"></div><aside class="right" id="right" aria-label="Card details"></aside></div>
+  <div class="fly" id="fly"></div><div class="tray" id="tray"></div><nav class="tabbar" id="tabbar" aria-label="Sections"></nav><div class="scrim" id="scrim"></div>
+</div></div>
+<script>
+const DATA = {"deck":["Meren of Clan Nel Toth","Sakura-Tribe Elder","Eternal Witness","Reclamation Sage","Plaguecrafter","Blood Artist","Viscera Seer","Grave Titan","Ravenous Chupacabra","Spore Frog","Shriekmaw","Solemn Simulacrum","Sol Ring","Skullclamp","Swiftfoot Boots","Arcane Signet","Assassin's Trophy","Putrefy","Beast Within","Cultivate","Victimize","Toxic Deluge","Living Death","Sylvan Library","Phyrexian Reclamation","Overgrown Tomb","Verdant Catacombs","Bojuka Bog"],"maybe":["Mikaeus, the Unhallowed","Wood Elves","Pernicious Deed","Damnation","Birthing Pod"],"extra":["Atraxa, Praetors' Voice","Krenko, Mob Boss","Talrand, Sky Summoner","Giada, Font of Hope","Lightning Greaves","Counterspell","Swords to Plowshares","Goblin Chieftain","Ponder","Rampant Growth","Llanowar Elves","Dark Ritual"],"cards":[{"n":"Meren of Clan Nel Toth","t":"Legendary Creature — Human Shaman","m":"{2}{B}{G}","v":4,"o":"Whenever another creature you control dies, you get an experience counter.\nAt the beginning of your end step, choose target creature card in your graveyard. If that card's mana value is less than or equal to the number of experience counters you have, return it to the battlefield. Otherwise, put it into your hand.","p":"3.34","i":"https://cards.scryfall.io/normal/front/5/0/508b1442-bf2c-4ad6-9bcf-bd894e081ab6.jpg?1783907026","a":"https://cards.scryfall.io/art_crop/front/5/0/508b1442-bf2c-4ad6-9bcf-bd894e081ab6.jpg?1783907026","s":"Tarkir: Dragonstorm Commander","c":"BG"},{"n":"Sakura-Tribe Elder","t":"Creature — Snake Shaman","m":"{1}{G}","v":2,"o":"Sacrifice this creature: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.","p":"0.57","i":"https://cards.scryfall.io/normal/front/7/a/7a8b1c49-8594-426d-b585-41140235bb0e.jpg?1783903761","a":"https://cards.scryfall.io/art_crop/front/7/a/7a8b1c49-8594-426d-b585-41140235bb0e.jpg?1783903761","s":"Secrets of Strixhaven Commander","c":"G"},{"n":"Eternal Witness","t":"Creature — Human Shaman","m":"{1}{G}{G}","v":3,"o":"When this creature enters, you may return target card from your graveyard to your hand.","p":"0.80","i":"https://cards.scryfall.io/normal/front/3/9/39704000-65d3-4d39-849e-a3b617376bbc.jpg?1783915632","a":"https://cards.scryfall.io/art_crop/front/3/9/39704000-65d3-4d39-849e-a3b617376bbc.jpg?1783915632","s":"Commander Masters","c":"G"},{"n":"Reclamation Sage","t":"Creature — Elf Shaman","m":"{2}{G}","v":3,"o":"When this creature enters, you may destroy target artifact or enchantment.","p":"0.15","i":"https://cards.scryfall.io/normal/front/1/9/1918ea65-ab7f-4d40-97fd-a656c892a2a1.jpg?1783909055","a":"https://cards.scryfall.io/art_crop/front/1/9/1918ea65-ab7f-4d40-97fd-a656c892a2a1.jpg?1783909055","s":"Foundations","c":"G"},{"n":"Plaguecrafter","t":"Creature — Human Shaman","m":"{2}{B}","v":3,"o":"When this creature enters, each player sacrifices a creature or planeswalker of their choice. Each player who can't discards a card.","p":"0.38","i":"https://cards.scryfall.io/normal/front/9/7/97505837-e0e2-4f7b-8581-01942e886bb8.jpg?1783913321","a":"https://cards.scryfall.io/art_crop/front/9/7/97505837-e0e2-4f7b-8581-01942e886bb8.jpg?1783913321","s":"Ravnica Remastered","c":"B"},{"n":"Blood Artist","t":"Creature — Vampire","m":"{1}{B}","v":2,"o":"Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life.","p":"3.02","i":"https://cards.scryfall.io/normal/front/b/5/b5275d76-2947-4219-be21-614c7421614a.jpg?1783903786","a":"https://cards.scryfall.io/art_crop/front/b/5/b5275d76-2947-4219-be21-614c7421614a.jpg?1783903786","s":"Secrets of Strixhaven Commander","c":"B"},{"n":"Viscera Seer","t":"Creature — Vampire Wizard","m":"{B}","v":1,"o":"Sacrifice a creature: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)","p":"0.82","i":"https://cards.scryfall.io/normal/front/f/5/f511830b-1c1f-4d30-aa5d-4314726d142e.jpg?1783903780","a":"https://cards.scryfall.io/art_crop/front/f/5/f511830b-1c1f-4d30-aa5d-4314726d142e.jpg?1783903780","s":"Secrets of Strixhaven Commander","c":"B"},{"n":"Grave Titan","t":"Creature — Giant","m":"{4}{B}{B}","v":6,"o":"Deathtouch\nWhenever this creature enters or attacks, create two 2/2 black Zombie creature tokens.","p":"0.42","i":"https://cards.scryfall.io/normal/front/3/b/3b4faa6e-5013-4c59-80f5-662a386672eb.jpg?1783904558","a":"https://cards.scryfall.io/art_crop/front/3/b/3b4faa6e-5013-4c59-80f5-662a386672eb.jpg?1783904558","s":"Lorwyn Eclipsed Commander","c":"B"},{"n":"Ravenous Chupacabra","t":"Creature — Beast Horror","m":"{2}{B}{B}","v":4,"o":"When this creature enters, destroy target creature an opponent controls.","p":"0.44","i":"https://cards.scryfall.io/normal/front/a/4/a4dfbac0-1849-41c5-853a-1fee108d0b01.jpg?1783913009","a":"https://cards.scryfall.io/art_crop/front/a/4/a4dfbac0-1849-41c5-853a-1fee108d0b01.jpg?1783913009","s":"Murders at Karlov Manor Commander","c":"B"},{"n":"Spore Frog","t":"Creature — Frog","m":"{G}","v":1,"o":"Sacrifice this creature: Prevent all combat damage that would be dealt this turn.","p":"0.30","i":"https://cards.scryfall.io/normal/front/6/d/6d42fd52-34ea-4d1b-80dc-58fb0593bb5b.jpg?1783933092","a":"https://cards.scryfall.io/art_crop/front/6/d/6d42fd52-34ea-4d1b-80dc-58fb0593bb5b.jpg?1783933092","s":"Modern Horizons","c":"G"},{"n":"Shriekmaw","t":"Creature — Elemental","m":"{4}{B}","v":5,"o":"Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nWhen this creature enters, destroy target nonartifact, nonblack creature.\nEvoke {1}{B} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)","p":"0.19","i":"https://cards.scryfall.io/normal/front/e/d/ed2d62c2-85c9-4fd4-8a7e-0017640606be.jpg?1783904559","a":"https://cards.scryfall.io/art_crop/front/e/d/ed2d62c2-85c9-4fd4-8a7e-0017640606be.jpg?1783904559","s":"Lorwyn Eclipsed Commander","c":"B"},{"n":"Solemn Simulacrum","t":"Artifact Creature — Golem","m":"{4}","v":4,"o":"When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, you may draw a card.","p":"0.28","i":"https://cards.scryfall.io/normal/front/d/a/daafd816-f7c1-4630-9e5c-a1e5db570a35.jpg?1783903212","a":"https://cards.scryfall.io/art_crop/front/d/a/daafd816-f7c1-4630-9e5c-a1e5db570a35.jpg?1783903212","s":"Marvel Super Heroes Commander","c":""},{"n":"Sol Ring","t":"Artifact","m":"{1}","v":1,"o":"{T}: Add {C}{C}.","p":"1.49","i":"https://cards.scryfall.io/normal/front/8/e/8ee443cc-e17a-493b-9c93-1f9e141a30e4.jpg?1789644446","a":"https://cards.scryfall.io/art_crop/front/8/e/8ee443cc-e17a-493b-9c93-1f9e141a30e4.jpg?1789644446","s":"Reality Fracture Commander","c":""},{"n":"Skullclamp","t":"Artifact — Equipment","m":"{1}","v":1,"o":"Equipped creature gets +1/-1.\nWhenever equipped creature dies, draw two cards.\nEquip {1}","p":"5.89","i":"https://cards.scryfall.io/normal/front/1/d/1d8b007b-3169-4ee3-80c7-781fc096fc7a.jpg?1783903215","a":"https://cards.scryfall.io/art_crop/front/1/d/1d8b007b-3169-4ee3-80c7-781fc096fc7a.jpg?1783903215","s":"Marvel Super Heroes Commander","c":""},{"n":"Swiftfoot Boots","t":"Artifact — Equipment","m":"{2}","v":2,"o":"Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)","p":"2.59","i":"https://cards.scryfall.io/normal/front/6/6/6675632d-d74a-4b1e-8539-ac678d5545a5.jpg?1783903212","a":"https://cards.scryfall.io/art_crop/front/6/6/6675632d-d74a-4b1e-8539-ac678d5545a5.jpg?1783903212","s":"Marvel Super Heroes Commander","c":""},{"n":"Arcane Signet","t":"Artifact","m":"{2}","v":2,"o":"{T}: Add one mana of any color in your commander's color identity.","p":"0.65","i":"https://cards.scryfall.io/normal/front/c/6/c6b6117c-faab-4bbb-b851-07bd8061ef03.jpg?1789644435","a":"https://cards.scryfall.io/art_crop/front/c/6/c6b6117c-faab-4bbb-b851-07bd8061ef03.jpg?1789644435","s":"Reality Fracture Commander","c":""},{"n":"Assassin's Trophy","t":"Instant","m":"{B}{G}","v":2,"o":"Destroy target permanent an opponent controls. Its controller may search their library for a basic land card, put it onto the battlefield, then shuffle.","p":"1.96","i":"https://cards.scryfall.io/normal/front/a/a/aaf258fc-3ba4-4b83-bdbf-10a07e0b6c03.jpg?1783903757","a":"https://cards.scryfall.io/art_crop/front/a/a/aaf258fc-3ba4-4b83-bdbf-10a07e0b6c03.jpg?1783903757","s":"Secrets of Strixhaven Commander","c":"BG"},{"n":"Putrefy","t":"Instant","m":"{1}{B}{G}","v":3,"o":"Destroy target artifact or creature. It can't be regenerated.","p":"0.19","i":"https://cards.scryfall.io/normal/front/a/d/ad6ed9f1-2014-49e2-91c6-2b55c8d60cdc.jpg?1783904538","a":"https://cards.scryfall.io/art_crop/front/a/d/ad6ed9f1-2014-49e2-91c6-2b55c8d60cdc.jpg?1783904538","s":"Lorwyn Eclipsed Commander","c":"BG"},{"n":"Beast Within","t":"Instant","m":"{2}{G}","v":3,"o":"Destroy target permanent. Its controller creates a 3/3 green Beast creature token.","p":"0.84","i":"https://cards.scryfall.io/normal/front/4/0/400b43aa-c1d2-4435-b863-061f43889422.jpg?1783903232","a":"https://cards.scryfall.io/art_crop/front/4/0/400b43aa-c1d2-4435-b863-061f43889422.jpg?1783903232","s":"Marvel Super Heroes Commander","c":"G"},{"n":"Cultivate","t":"Sorcery","m":"{2}{G}","v":3,"o":"Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.","p":"0.54","i":"https://cards.scryfall.io/normal/front/e/6/e60deb92-f7dd-4f4e-9036-e47dd586f985.jpg?1783903229","a":"https://cards.scryfall.io/art_crop/front/e/6/e60deb92-f7dd-4f4e-9036-e47dd586f985.jpg?1783903229","s":"Marvel Super Heroes Commander","c":"G"},{"n":"Victimize","t":"Sorcery","m":"{2}{B}","v":3,"o":"Choose two target creature cards in your graveyard. Sacrifice a creature. If you do, return the chosen cards to the battlefield tapped.","p":"1.01","i":"https://cards.scryfall.io/normal/front/e/e/ee008d81-df28-49a8-917d-44f66527e469.jpg?1783907079","a":"https://cards.scryfall.io/art_crop/front/e/e/ee008d81-df28-49a8-917d-44f66527e469.jpg?1783907079","s":"Tarkir: Dragonstorm Commander","c":"B"},{"n":"Toxic Deluge","t":"Sorcery","m":"{2}{B}","v":3,"o":"As an additional cost to cast this spell, pay X life.\nAll creatures get -X/-X until end of turn.","p":"4.49","i":"https://cards.scryfall.io/normal/front/d/e/de5afccc-8d42-4bd6-b068-b9ea2361655e.jpg?1783903236","a":"https://cards.scryfall.io/art_crop/front/d/e/de5afccc-8d42-4bd6-b068-b9ea2361655e.jpg?1783903236","s":"Marvel Super Heroes Commander","c":"B"},{"n":"Living Death","t":"Sorcery","m":"{3}{B}{B}","v":5,"o":"Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.","p":"6.18","i":"https://cards.scryfall.io/normal/front/4/a/4ac29c46-f8ee-42ba-a98c-d785ba65485e.jpg?1783907088","a":"https://cards.scryfall.io/art_crop/front/4/a/4ac29c46-f8ee-42ba-a98c-d785ba65485e.jpg?1783907088","s":"Tarkir: Dragonstorm Commander","c":"B"},{"n":"Sylvan Library","t":"Enchantment","m":"{1}{G}","v":2,"o":"At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library.","p":"24.68","i":"https://cards.scryfall.io/normal/front/6/a/6ada256f-2e55-4c1f-b4d3-d7b10b498956.jpg?1783918436","a":"https://cards.scryfall.io/art_crop/front/6/a/6ada256f-2e55-4c1f-b4d3-d7b10b498956.jpg?1783918436","s":"Dominaria Remastered","c":"G"},{"n":"Phyrexian Reclamation","t":"Enchantment","m":"{B}","v":1,"o":"{1}{B}, Pay 2 life: Return target creature card from your graveyard to your hand.","p":"2.95","i":"https://cards.scryfall.io/normal/front/1/0/10c09b68-1d92-42da-8d4d-0d60453a6aa7.jpg?1783907081","a":"https://cards.scryfall.io/art_crop/front/1/0/10c09b68-1d92-42da-8d4d-0d60453a6aa7.jpg?1783907081","s":"Tarkir: Dragonstorm Commander","c":"B"},{"n":"Overgrown Tomb","t":"Land — Swamp Forest","m":"","v":0,"o":"({T}: Add {B} or {G}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped.","p":"6.69","i":"https://cards.scryfall.io/normal/front/a/d/ad7e18e2-c033-4b6c-86e8-d0e5cc824cfd.jpg?1793894789","a":"https://cards.scryfall.io/art_crop/front/a/d/ad7e18e2-c033-4b6c-86e8-d0e5cc824cfd.jpg?1793894789","s":"Star Trek","c":"BG"},{"n":"Verdant Catacombs","t":"Land","m":"","v":0,"o":"{T}, Pay 1 life, Sacrifice this land: Search your library for a Swamp or Forest card, put it onto the battlefield, then shuffle.","p":"26.97","i":"https://cards.scryfall.io/normal/front/9/4/94c229ea-90da-4aa0-bfda-b162fb3b5b8b.jpg?1783926791","a":"https://cards.scryfall.io/art_crop/front/9/4/94c229ea-90da-4aa0-bfda-b162fb3b5b8b.jpg?1783926791","s":"Modern Horizons 2","c":""},{"n":"Bojuka Bog","t":"Land","m":"","v":0,"o":"This land enters tapped.\nWhen this land enters, exile target player's graveyard.\n{T}: Add {B}.","p":"2.56","i":"https://cards.scryfall.io/normal/front/5/5/55b5b094-9d2d-4d96-b90c-78fecdae725a.jpg?1783903734","a":"https://cards.scryfall.io/art_crop/front/5/5/55b5b094-9d2d-4d96-b90c-78fecdae725a.jpg?1783903734","s":"Secrets of Strixhaven Commander","c":"B"},{"n":"Mikaeus, the Unhallowed","t":"Legendary Creature — Zombie Cleric","m":"{3}{B}{B}{B}","v":6,"o":"Intimidate (This creature can't be blocked except by artifact creatures and/or creatures that share a color with it.)\nWhenever a Human deals damage to you, destroy it.\nOther non-Human creatures you control get +1/+1 and have undying. (When a creature with undying dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.)","p":"23.30","i":"https://cards.scryfall.io/normal/front/b/c/bc1f42a2-fe11-45da-9552-069803b4068a.jpg?1783915670","a":"https://cards.scryfall.io/art_crop/front/b/c/bc1f42a2-fe11-45da-9552-069803b4068a.jpg?1783915670","s":"Commander Masters","c":"B"},{"n":"Wood Elves","t":"Creature — Elf Scout","m":"{2}{G}","v":3,"o":"When this creature enters, search your library for a Forest card, put that card onto the battlefield, then shuffle.","p":"0.08","i":"https://cards.scryfall.io/normal/front/2/4/2476e42b-b209-4207-8ed9-cb668f89b218.jpg?1783902784","a":"https://cards.scryfall.io/art_crop/front/2/4/2476e42b-b209-4207-8ed9-cb668f89b218.jpg?1783902784","s":"The Hobbit","c":"G"},{"n":"Pernicious Deed","t":"Enchantment","m":"{1}{B}{G}","v":3,"o":"{X}, Sacrifice this enchantment: Destroy each artifact, creature, and enchantment with mana value X or less.","p":"4.80","i":"https://cards.scryfall.io/normal/front/8/6/8652e3a1-bcd4-4c0c-a085-34f19702df26.jpg?1783935114","a":"https://cards.scryfall.io/art_crop/front/8/6/8652e3a1-bcd4-4c0c-a085-34f19702df26.jpg?1783935114","s":"Masters 25","c":"BG"},{"n":"Damnation","t":"Sorcery","m":"{2}{B}{B}","v":4,"o":"Destroy all creatures. They can't be regenerated.","p":"16.68","i":"https://cards.scryfall.io/normal/front/d/3/d3c0aac5-b9f1-4446-bfea-3e1dd1cf1f2f.jpg?1783921909","a":"https://cards.scryfall.io/art_crop/front/d/3/d3c0aac5-b9f1-4446-bfea-3e1dd1cf1f2f.jpg?1783921909","s":"Double Masters 2022","c":"B"},{"n":"Birthing Pod","t":"Artifact","m":"{3}{G/P}","v":4,"o":"({G/P} can be paid with either {G} or 2 life.)\n{1}{G/P}, {T}, Sacrifice a creature: Search your library for a creature card with mana value equal to 1 plus the sacrificed creature's mana value, put that card onto the battlefield, then shuffle. Activate only as a sorcery.","p":"10.52","i":"https://cards.scryfall.io/normal/front/b/7/b768efa2-e56b-4a7e-ace8-d673f10e0714.jpg?1783941303","a":"https://cards.scryfall.io/art_crop/front/b/7/b768efa2-e56b-4a7e-ace8-d673f10e0714.jpg?1783941303","s":"New Phyrexia","c":"G"},{"n":"Atraxa, Praetors' Voice","t":"Legendary Creature — Phyrexian Angel Horror","m":"{G}{W}{U}{B}","v":4,"o":"Flying, vigilance, deathtouch, lifelink\nAt the beginning of your end step, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)","p":"23.39","i":"https://cards.scryfall.io/normal/front/d/0/d0d33d52-3d28-4635-b985-51e126289259.jpg?1783930136","a":"https://cards.scryfall.io/art_crop/front/d/0/d0d33d52-3d28-4635-b985-51e126289259.jpg?1783930136","s":"Double Masters","c":"BGUW"},{"n":"Krenko, Mob Boss","t":"Legendary Creature — Goblin Warrior","m":"{2}{R}{R}","v":4,"o":"{T}: Create X 1/1 red Goblin creature tokens, where X is the number of Goblins you control.","p":"2.02","i":"https://cards.scryfall.io/normal/front/8/2/824b2d73-2151-4e5e-9f05-8f63e2bdcaa9.jpg?1783909065","a":"https://cards.scryfall.io/art_crop/front/8/2/824b2d73-2151-4e5e-9f05-8f63e2bdcaa9.jpg?1783909065","s":"Foundations","c":"R"},{"n":"Talrand, Sky Summoner","t":"Legendary Creature — Merfolk Wizard","m":"{2}{U}{U}","v":4,"o":"Whenever you cast an instant or sorcery spell, create a 2/2 blue Drake creature token with flying.","p":"0.40","i":"https://cards.scryfall.io/normal/front/1/b/1be3ed47-072e-481a-b3d9-dc232ac4b24f.jpg?1783911937","a":"https://cards.scryfall.io/art_crop/front/1/b/1be3ed47-072e-481a-b3d9-dc232ac4b24f.jpg?1783911937","s":"Outlaws of Thunder Junction Commander","c":"U"},{"n":"Giada, Font of Hope","t":"Legendary Creature — Angel","m":"{1}{W}","v":2,"o":"Flying, vigilance\nEach other Angel you control enters with an additional +1/+1 counter on it for each Angel you already control.\n{T}: Add {W}. Spend this mana only to cast an Angel spell.","p":"0.58","i":"https://cards.scryfall.io/normal/front/8/a/8ae6fc26-cfad-4da8-98d9-49c27c24d293.jpg?1783909085","a":"https://cards.scryfall.io/art_crop/front/8/a/8ae6fc26-cfad-4da8-98d9-49c27c24d293.jpg?1783909085","s":"Foundations","c":"W"},{"n":"Lightning Greaves","t":"Artifact — Equipment","m":"{2}","v":2,"o":"Equipped creature has haste and shroud. (It can't be the target of spells or abilities.)\nEquip {0}","p":"4.49","i":"https://cards.scryfall.io/normal/front/0/8/08005be9-fbf4-43e6-a742-b1fb8196c4a5.jpg?1783903738","a":"https://cards.scryfall.io/art_crop/front/0/8/08005be9-fbf4-43e6-a742-b1fb8196c4a5.jpg?1783903738","s":"Secrets of Strixhaven Commander","c":""},{"n":"Counterspell","t":"Instant","m":"{U}{U}","v":2,"o":"Counter target spell.","p":"5.06","i":"https://cards.scryfall.io/normal/front/4/f/4f616706-ec97-4923-bb1e-11a69fbaa1f8.jpg?1783909630","a":"https://cards.scryfall.io/art_crop/front/4/f/4f616706-ec97-4923-bb1e-11a69fbaa1f8.jpg?1783909630","s":"Duskmourn: House of Horror Commander","c":"U"},{"n":"Swords to Plowshares","t":"Instant","m":"{W}","v":1,"o":"Exile target creature. Its controller gains life equal to its power.","p":"1.66","i":"https://cards.scryfall.io/normal/front/f/7/f7e12477-d59f-442b-a678-1be746d0b7be.jpg?1789599810","a":"https://cards.scryfall.io/art_crop/front/f/7/f7e12477-d59f-442b-a678-1be746d0b7be.jpg?1789599810","s":"Reality Fracture Commander","c":"W"},{"n":"Goblin Chieftain","t":"Creature — Goblin","m":"{1}{R}{R}","v":3,"o":"Haste (This creature can attack and {T} as soon as it comes under your control.)\nOther Goblin creatures you control get +1/+1 and have haste.","p":"4.12","i":"https://cards.scryfall.io/normal/front/8/9/89fcc35b-76fa-4408-8620-a1e11b2caf1f.jpg?1783930390","a":"https://cards.scryfall.io/art_crop/front/8/9/89fcc35b-76fa-4408-8620-a1e11b2caf1f.jpg?1783930390","s":"Jumpstart","c":"R"},{"n":"Ponder","t":"Sorcery","m":"{U}","v":1,"o":"Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card.","p":"3.90","i":"https://cards.scryfall.io/normal/front/d/c/dc69f960-68ba-4315-8146-6a7a82047503.jpg?1783907102","a":"https://cards.scryfall.io/art_crop/front/d/c/dc69f960-68ba-4315-8146-6a7a82047503.jpg?1783907102","s":"Tarkir: Dragonstorm Commander","c":"U"},{"n":"Rampant Growth","t":"Sorcery","m":"{1}{G}","v":2,"o":"Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.","p":"0.58","i":"https://cards.scryfall.io/normal/front/b/7/b7c47024-5e08-4b17-b41a-7647f8b814b9.jpg?1783907042","a":"https://cards.scryfall.io/art_crop/front/b/7/b7c47024-5e08-4b17-b41a-7647f8b814b9.jpg?1783907042","s":"Tarkir: Dragonstorm Commander","c":"G"},{"n":"Llanowar Elves","t":"Creature — Elf Druid","m":"{G}","v":1,"o":"{T}: Add {G}.","p":"0.27","i":"https://cards.scryfall.io/normal/front/6/a/6a0b230b-d391-4998-a3f7-7b158a0ec2cd.jpg?1783909057","a":"https://cards.scryfall.io/art_crop/front/6/a/6a0b230b-d391-4998-a3f7-7b158a0ec2cd.jpg?1783909057","s":"Foundations","c":"G"},{"n":"Dark Ritual","t":"Instant","m":"{B}","v":1,"o":"Add {B}{B}{B}.","p":"10.48","i":"https://cards.scryfall.io/normal/front/1/1/11e12a84-e7be-4afc-a230-c2e644743fa8.jpg?1783903013","a":"https://cards.scryfall.io/art_crop/front/1/1/11e12a84-e7be-4afc-a230-c2e644743fa8.jpg?1783903013","s":"Marvel Super Heroes Commander","c":"B"}]};
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const by = Object.fromEntries(DATA.cards.map((c) => [c.n, c]));
+const I = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>', saved: '<rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 21h11a1 1 0 0 0 1-1V7"/>', collection: '<path d="M4 4h6v16H4zM14 4h6v16h-6z"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', up: '<path d="m6 15 6-6 6 6"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', prev: '<path d="m15 6-6 6 6 6"/>', next: '<path d="m9 6 6 6-6 6"/>', pin: '<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>', plus: '<path d="M12 5v14M5 12h14"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+};
+const ic = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg>`;
+const TABS = [["search", "Search"], ["saved", "Decks"], ["collection", "Collection"]];
+const DECKS = [["Meren Reanimator", "Meren of Clan Nel Toth", 98], ["Atraxa Counters", "Atraxa, Praetors' Voice", 100], ["Goblin Storm", "Krenko, Mob Boss", 100], ["Talrand Drakes", "Talrand, Sky Summoner", 87], ["Angel Tribal", "Giada, Font of Hope", 64]].map(([name, cmd, n]) => ({ name, cmd, n }));
+const BINDERS = [["All cards", 1284], ["Trade binder", 212], ["Foils", 96], ["Bulk rares", 540]];
+const RECENTS = ["cheap green ramp", "creatures that draw when they die", "board wipes under 5 euro", "black reanimation spells", "sacrifice outlets"];
+const DESC = {
+  now: "How it works now: both side panels hold 340px each, on every tab, even when they're empty.",
+  a: "No side panels. Pick decks from the title, like on the phone. Card details slide over when you click a card; pin them to keep them open.",
+  b: "A slim strip of deck pictures for one-click switching. Card details push the cards aside while open and give the space back when closed.",
+  c: "Decks open on a shelf of covers, then fill the screen. Card details pop up next to the card; the maybeboard is a tray at the bottom.",
+};
+const st = { opt: new URLSearchParams(location.search).get("o") || "a", dev: "desktop", tab: "saved", deck: 0, binder: 0, sel: null, maybeView: false, pinned: false, pick: false, shelf: true, tray: false, maybe: [...DATA.maybe], q: "" };
+let anchor = null;
+const app = $("#app");
+const phone = () => app.clientWidth <= 760;
+const deck = () => DECKS[st.deck];
+
+function cardsFor() {
+  if (st.tab === "saved") {
+    const all = st.deck === 0 ? DATA.deck.concat(DATA.maybe).filter((n) => !st.maybe.includes(n)) : [deck().cmd, ...DATA.extra.filter((n) => !DECKS.some((d) => d.cmd === n)), "Sol Ring", "Arcane Signet", "Skullclamp"];
+    return all;
+  }
+  const all = DATA.cards.map((c) => c.n);
+  return st.tab === "collection" ? [...all].sort().filter((_, i) => st.binder === 0 || i % (st.binder + 1) === 0) : ["Cultivate", "Rampant Growth", "Sakura-Tribe Elder", "Llanowar Elves", "Wood Elves", "Eternal Witness", "Sylvan Library", "Beast Within", "Reclamation Sage", "Birthing Pod", "Spore Frog", "Assassin's Trophy"];
+}
+const shown = () => cardsFor().filter((n) => n.toLowerCase().includes(st.q.toLowerCase()));
+const isMaybeDeck = () => st.tab === "saved" && st.deck === 0;
+const thumb = (d) => `<img class="thumb" src="${esc(by[d.cmd].a)}" alt="">`;
+const initials = (s) => `<span class="thumb">${esc(s.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`;
+
+function listHtml() {
+  if (st.tab === "saved") return `<div class="list"><h4>Decks</h4>${DECKS.map((d, i) => `<button class="row${i === st.deck ? " on" : ""}" data-deck="${i}">${thumb(d)}<span>${esc(d.name)}</span><small>${d.n}</small></button>`).join("")}<button class="row add">${ic("plus")}<span>New deck</span></button></div>`;
+  if (st.tab === "collection") return `<div class="list"><h4>Binders</h4>${BINDERS.map(([b, n], i) => `<button class="row${i === st.binder ? " on" : ""}" data-binder="${i}"><span>${b}</span><small>${n.toLocaleString()}</small></button>`).join("")}<button class="row add">${ic("plus")}<span>New binder from CSV</span></button></div>`;
+  return `<div class="list"><h4>Recent searches</h4>${recentRows()}</div>`;
+}
+const recentRows = () => RECENTS.map((r) => `<button class="row" data-recent="${esc(r)}">${ic("clock")}<span>${esc(r)}</span></button>`).join("");
+
+function titleHtml() {
+  if (st.tab === "search") return "";
+  const isDeck = st.tab === "saved";
+  const name = isDeck ? deck().name : BINDERS[st.binder][0];
+  const maybeBtn = isDeck && "ab".includes(st.opt) ? `<button class="btn push${st.maybeView ? " on" : ""}" data-maybe aria-pressed="${st.maybeView}">${ic("list")}Maybeboard <b>${isMaybeDeck() ? st.maybe.length : 0}</b></button>` : "";
+  const picker = `<button class="picker" data-pick aria-expanded="${st.pick}">${isDeck ? thumb(deck()) : initials(name)}<span>${esc(name)}</span>${ic("down")}</button>`;
+  let lead = `<h2>${esc(name)}</h2>`;
+  if (st.opt === "a" || (phone() && st.opt === "now")) lead = picker;
+  if (st.opt === "c" && isDeck) lead = `<button class="btn" data-shelf>${ic("prev")}Decks</button><h2>${esc(name)}</h2>`;
+  return `<div class="titlebar">${lead}${maybeBtn}</div>`;
+}
+function stripHtml() {
+  if (st.opt !== "b" || st.tab === "search") return "";
+  return `<div class="strip">${st.tab === "saved" ? DECKS.map((d, i) => `<button class="${i === st.deck ? "on" : ""}" data-deck="${i}">${thumb(d)}<span>${esc(d.name)}</span></button>`).join("") : BINDERS.map(([b], i) => `<button class="${i === st.binder ? "on" : ""}" data-binder="${i}">${initials(b)}<span>${b}</span></button>`).join("")}</div>`;
+}
+function overviewHtml(names) {
+  if (st.tab !== "saved" || st.q) return "";
+  const buckets = [0, 0, 0, 0, 0, 0, 0];
+  names.forEach((n) => { const c = by[n]; if (!/Land/.test(c.t)) buckets[Math.min(6, Math.max(0, Math.round(c.v)))]++; });
+  const max = Math.max(...buckets, 1);
+  const left = 100 - deck().n;
+  return `<div class="over"><div><h3>${left ? `${left} cards to go` : "100 cards, ready to play"}</h3><p>${esc(deck().cmd)} leads the deck. The chart shows how many of its cards cost each amount of mana.</p></div><div class="curve" aria-label="Mana curve">${buckets.map((n, i) => `<div>${n}<i style="height:${n / max * 60}%"></i>${i === 6 ? "6+" : i}</div>`).join("")}</div></div>`;
+}
+const gridHtml = (names) => names.length ? `<div class="grid">${names.map((n) => { const c = by[n]; return `<button class="card${st.sel === n ? " sel" : ""}" data-card="${esc(n)}"><span class="im"><em>${esc(n)}</em><img loading="lazy" src="${esc(c.i)}" alt=""></span><span class="cap"><span>${esc(n)}</span><span>${c.p ? "€" + esc(c.p) : ""}</span></span></button>`; }).join("")}</div>` : `<div class="empty">No cards match “${esc(st.q)}”.</div>`;
+
+function renderMain(keep) {
+  const m = $("#main"), y = m.scrollTop;
+  if (st.opt === "c" && st.tab === "saved" && st.shelf) {
+    m.innerHTML = `<div class="titlebar"><h2>Your decks</h2></div><div class="shelf">${DECKS.map((d, i) => `<button class="deck" data-deck="${i}"><img src="${esc(by[d.cmd].a)}" alt=""><div><strong>${esc(d.name)}</strong><small>${esc(d.cmd)} · ${d.n}/100</small></div></button>`).join("")}<button class="deck new">New deck</button></div>`;
+  } else {
+    const names = shown();
+    const s = st.tab === "search";
+    const recents = s && st.opt !== "now" ? (st.opt === "c" || (phone() && st.opt === "b") ? `<div class="chips">${RECENTS.map((r) => `<button class="chip" data-recent="${esc(r)}">${esc(r)}</button>`).join("")}</div>` : "") : "";
+    const drop = s && st.opt === "a" ? `<div class="drop">${recentRows()}</div>` : "";
+    const binders = st.opt === "c" && st.tab === "collection" ? `<div class="chips">${BINDERS.map(([b, n], i) => `<button class="chip${i === st.binder ? " on" : ""}" data-binder="${i}">${b} · ${n.toLocaleString()}</button>`).join("")}</div>` : "";
+    const field = `<div class="field"><input id="q" placeholder="${s ? "What spells are you looking for?" : "Filter these cards…"}" value="${esc(s ? (st.term ?? RECENTS[0]) : st.q)}" aria-label="${s ? "Search" : "Filter"}">${s ? `<button class="btn pri">Search</button>` : ""}${drop}</div>`;
+    m.innerHTML = stripHtml() + titleHtml() + field + recents + binders + overviewHtml(names) + `<div id="cards">${gridHtml(names)}</div>`;
+  }
+  m.scrollTop = keep ? y : 0;
+}
+function maybeHtml() {
+  const l = isMaybeDeck() ? st.maybe : [];
+  return `<div class="mb">${st.maybeView && !st.sel ? "" : `<h4><span>Maybeboard</span><span>${l.length}</span></h4>`}${l.length ? l.map((n) => `<div class="row"><span>${esc(n)}</span><button data-back="${esc(n)}">Add to deck</button></div>`).join("") : `<div class="empty">Nothing here yet. Open a card and choose Move to maybe.</div>`}</div>`;
+}
+function renderSide() {
+  $("#left").innerHTML = st.opt === "b" ? `<div class="rail">${st.tab === "saved" ? DECKS.map((d, i) => `<button class="rb${i === st.deck ? " on" : ""}" data-deck="${i}" title="${esc(d.name)}" aria-label="${esc(d.name)}">${thumb(d)}</button>`).join("") : st.tab === "collection" ? BINDERS.map(([b], i) => `<button class="rb${i === st.binder ? " on" : ""}" data-binder="${i}" title="${b}" aria-label="${b}">${initials(b)}</button>`).join("") : ""}<button class="rb" data-fly title="${st.tab === "search" ? "Recent searches" : "Show names"}" aria-label="${st.tab === "search" ? "Recent searches" : "Show names"}">${ic(st.tab === "search" ? "clock" : "list")}</button></div>` : listHtml();
+  $("#left").classList.toggle("open", st.pick && st.opt !== "b");
+  $("#fly").innerHTML = st.opt === "b" ? listHtml() : "";
+  $("#fly").classList.toggle("open", st.opt === "b" && st.pick);
+}
+function renderDetail() {
+  const r = $("#right"), c = by[st.sel], always = st.opt === "now" && !phone();
+  const open = Boolean(c || st.maybeView);
+  const head = `<div class="dh"><strong>${st.maybeView && !c ? "Maybeboard" : "Card"}</strong>${c ? `<button class="ico" data-step="-1" aria-label="Previous card">${ic("prev")}</button><button class="ico" data-step="1" aria-label="Next card">${ic("next")}</button>` : ""}<button class="ico pin${st.pinned ? " on" : ""}" data-pin aria-pressed="${st.pinned}" title="Keep open" aria-label="Keep open">${ic("pin")}</button><button class="ico close" data-close aria-label="Close">${ic("x")}</button></div>`;
+  const body = c ? `<div class="det wide"><img src="${esc(c.i)}" alt="${esc(c.n)}"><div><h3>${esc(c.n)}</h3><div class="ty">${esc(c.t)}</div><div class="or">${esc(c.o)}</div><div class="pr"><span>${esc(c.s)}</span><b>${c.p ? "€" + esc(c.p) : "No price"}</b></div><div class="acts">${isMaybeDeck() && !st.maybe.includes(c.n) && c.n !== deck().cmd ? `<button class="btn" data-tomaybe>Move to maybe</button>` : `<button class="btn">Save to deck</button>`}<button class="btn">View swaps</button></div></div></div>` : st.maybeView ? "" : `<div class="empty">Click a card to inspect it</div>`;
+  const mb = st.tab === "saved" && ((st.opt === "now" && !phone()) || st.maybeView) ? maybeHtml() : "";
+  r.innerHTML = open || always ? head + body + mb : "";
+  r.classList.toggle("open", open);
+  app.classList.toggle("det-open", open);
+  app.classList.toggle("pinned", st.opt === "a" && st.pinned && open && !phone());
+  if (st.opt === "c" && c && !phone()) place(r); else { r.style.left = r.style.top = ""; }
+  $("#scrim").classList.toggle("open", st.pick || (open && st.opt !== "b"));
+  document.querySelectorAll(".card").forEach((e) => e.classList.toggle("sel", e.dataset.card === st.sel));
+  const mbBtn = $("[data-maybe]");
+  if (mbBtn) { mbBtn.classList.toggle("on", st.maybeView); mbBtn.setAttribute("aria-pressed", st.maybeView); }
+  renderTray();
+  setTimeout(meter, 280);
+}
+function place(r) {
+  const el = document.querySelector(`.card[data-card="${CSS.escape(st.sel)}"]`);
+  if (!el) return;
+  const a = app.getBoundingClientRect(), b = el.getBoundingClientRect(), w = 480;
+  const x = b.right + 12 + w < a.right ? b.right + 12 - a.left : b.left - w - 12 - a.left;
+  r.style.left = Math.max(12, Math.min(a.width - w - 12, x)) + "px";
+  r.style.top = Math.max(76, Math.min(a.height - r.offsetHeight - 12, b.top - a.top)) + "px";
+}
+function renderTray() {
+  const on = st.opt === "c" && st.tab === "saved" && !st.shelf;
+  app.classList.toggle("has-tray", on);
+  const l = isMaybeDeck() ? st.maybe : [];
+  $("#tray").classList.toggle("open", st.tray);
+  $("#tray").innerHTML = on ? `<button data-tray aria-expanded="${st.tray}">Maybeboard <small>${l.length} cards</small>${ic("up")}</button><div class="tl">${l.map((n) => `<div class="ti"><img src="${esc(by[n].i)}" alt="${esc(n)}"><button data-back="${esc(n)}">Add to deck</button></div>`).join("") || `<div class="empty">Nothing here yet.</div>`}</div>` : "";
+}
+function meter() {
+  const g = document.querySelector("#cards .grid");
+  const cols = g ? getComputedStyle(g).gridTemplateColumns.split(" ").length : 0;
+  $("#meter").textContent = cols ? `${cols} cards per row · ${Math.round(g.clientWidth / app.clientWidth * 100)}% of the width for cards` : "";
+}
+function render() {
+  app.dataset.o = st.opt;
+  $("#stage").classList.toggle("phone", st.dev === "phone" && innerWidth > 760);
+  document.querySelectorAll("[data-opt]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.opt === st.opt));
+  document.querySelectorAll("[data-dev]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.dev === st.dev));
+  $("#desc").textContent = phone() ? { now: "The phone today: a deck picker at the top, and card details as a slide-up sheet.", a: "The same as the phone today, plus a Maybeboard button. Desktop would now match it.", b: "Deck pictures run along the top. Card details take half the screen, so you can keep tapping cards above.", c: "Decks open on a shelf of covers. The maybeboard is a tray above the tabs." }[st.opt] : DESC[st.opt];
+  const t = (cls) => TABS.map(([k, l]) => `<button class="${k === st.tab ? "on" : ""}" data-tab="${k}">${cls ? ic(k) : ""}${l}</button>`).join("");
+  $("#pills").innerHTML = t(false); $("#tabbar").innerHTML = t(true);
+  renderMain(); renderSide(); renderDetail();
+}
+function closeAll() { st.sel = null; st.maybeView = false; st.pick = false; }
+function step(d) { const l = shown(); if (!l.length) return; const i = l.indexOf(st.sel); st.sel = l[(i + d + l.length) % l.length]; document.querySelector(`.card[data-card="${CSS.escape(st.sel)}"]`)?.scrollIntoView({ block: "nearest" }); renderDetail(); }
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, .scrim"), d = t?.dataset;
+  if (!t || (t.id === "scrim")) {
+    const inside = e.target.closest(".right, .left, .fly, .tray, .proto, .field");
+    if (!inside && (st.pick || (st.opt === "c" && st.sel) || t?.id === "scrim")) { closeAll(); renderSide(); renderDetail(); }
+    return;
+  }
+  if (d.opt) { st.opt = d.opt; closeAll(); st.pinned = false; st.shelf = true; st.tray = false; render(); }
+  else if (d.dev) { st.dev = d.dev; closeAll(); render(); }
+  else if (d.tab) { st.tab = d.tab; closeAll(); st.q = ""; st.shelf = true; render(); }
+  else if (d.deck) { st.deck = +d.deck; closeAll(); st.q = ""; st.shelf = false; render(); }
+  else if (d.binder) { st.binder = +d.binder; closeAll(); st.q = ""; render(); }
+  else if (d.recent) { st.term = d.recent; closeAll(); document.activeElement.blur(); render(); }
+  else if (d.card) { st.sel = st.sel === d.card && st.opt !== "now" ? null : d.card; if (phone() || !st.pinned) st.maybeView = false; st.pick = false; renderSide(); renderDetail(); }
+  else if ("pick" in d || "fly" in d) { st.pick = !st.pick; st.sel = null; st.maybeView = false; renderSide(); renderDetail(); }
+  else if ("maybe" in d) { st.maybeView = !st.maybeView; st.sel = null; st.pick = false; renderMain(true); renderSide(); renderDetail(); }
+  else if ("shelf" in d) { st.shelf = true; closeAll(); render(); }
+  else if ("pin" in d) { st.pinned = !st.pinned; renderDetail(); }
+  else if ("close" in d) { closeAll(); renderMain(true); renderDetail(); }
+  else if ("tray" in d) { st.tray = !st.tray; renderTray(); }
+  else if (d.step) step(+d.step);
+  else if ("tomaybe" in d) { st.maybe.push(st.sel); st.sel = null; renderMain(true); renderDetail(); }
+  else if (d.back) { st.maybe = st.maybe.filter((n) => n !== d.back); renderMain(true); renderDetail(); }
+});
+// Keep the field focused while a recent search is pressed, or the list closes before the click (Safari).
+document.addEventListener("mousedown", (e) => { if (e.target.closest(".drop")) e.preventDefault(); });
+document.addEventListener("input", (e) => { if (e.target.id === "q" && st.tab !== "search") { st.q = e.target.value; $("#cards").innerHTML = gridHtml(shown()); meter(); } });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { document.activeElement?.blur?.(); closeAll(); renderMain(true); renderSide(); renderDetail(); }
+  if (st.sel && e.target.tagName !== "INPUT" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1); }
+});
+document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.style.visibility = "hidden"; }, true);
+$("#main").addEventListener("scroll", () => { if (st.opt === "c" && st.sel && !phone()) { const el = document.querySelector(`.card[data-card="${CSS.escape(st.sel)}"]`); if (el) place($("#right")); } }, { passive: true });
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 120); });
+render();
+</script>
+</body>
+</html>

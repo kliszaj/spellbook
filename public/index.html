@@ -232,17 +232,18 @@
       padding: 20px 0 32px;
     }
 
+    /* Every tab gets the full width. Decks adds a slim rail of deck pictures; card details slide
+       over the right edge, or sit beside the cards when pinned (.focus-docked). */
     .app-shell {
       display: grid;
-      grid-template-columns: 340px minmax(0, 1fr) 340px;
-      gap: 18px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
       align-items: start;
-      transition: grid-template-columns 0.22s ease;
+      transition: padding-right 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
     }
-
-    .app-shell.nav-collapsed { grid-template-columns: 48px minmax(0, 1fr) 340px; }
-    .app-shell.detail-collapsed { grid-template-columns: 340px minmax(0, 1fr) 48px; }
-    .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 48px minmax(0, 1fr) 48px; }
+    .app-shell.decks { grid-template-columns: 68px minmax(0, 1fr); }
+    .app-shell.focus-docked { padding-right: 378px; }
+    @media (prefers-reduced-motion: reduce) { .app-shell { transition: none; } }
 
     .side-menu,
     .detail-panel,
@@ -254,15 +255,28 @@
       -webkit-backdrop-filter: blur(10px);
     }
 
-    .side-menu {
-      position: sticky;
-      top: 84px;
-      border-radius: 16px;
-      padding: 14px;
-      max-height: calc(100dvh - 104px);
-      overflow: auto;
-      transition: padding 0.22s ease;
-    }
+    .side-menu { display: none; }
+    .app-shell.decks .side-menu { display: flex; min-width: 0; position: sticky; top: 84px; max-height: calc(100dvh - 104px); border-radius: 18px; padding: 8px 0; }
+    .panel-store { display: none; }
+    .deck-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 0; }
+    .dr-list { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 2px 0; }
+    .dr-list::-webkit-scrollbar { display: none; }
+    .dr-btn { flex: none; width: 52px; height: 52px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 14px; background: none; color: var(--c-text-777167); font: inherit; cursor: pointer; }
+    .dr-btn:hover { background: var(--c-bg-efeee7); color: var(--c-text-181715); }
+    .dr-btn svg { width: 19px; height: 19px; display: block; }
+    .dr-add, .dr-add:hover { color: var(--c-text-1f6feb); }
+    .dr-add .dr-tile { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--c-bg-e5efff); }
+    /* Commander art; a gray planeswalker symbol on gray when the deck has no commander. */
+    .dr-art { position: relative; display: block; width: 42px; height: 42px; border-radius: 12px; overflow: hidden; background: var(--c-bg-dcd8cf); }
+    .dr-art::before { content: ""; position: absolute; inset: 8px; background: var(--c-text-928e84); -webkit-mask: url("/commander-placeholder.svg") center / contain no-repeat; mask: url("/commander-placeholder.svg") center / contain no-repeat; }
+    .dr-art img { position: relative; display: block; width: 100%; height: 100%; object-fit: cover; }
+    .dr-btn.active .dr-art { box-shadow: 0 0 0 2px var(--c-bg-fffefa), 0 0 0 4.5px #1F6FEB; }
+    .dr-name { display: none; }
+    /* Deck / binder / recent-search list, dropped from whatever opened it (a sheet on phone). */
+    .ctx-pop { position: fixed; z-index: 120; overflow: auto; padding: 8px; background: var(--c-bg-fffefa); border: 1px solid var(--c-line-r31-29-25-0-14); border-radius: 16px; box-shadow: 0 24px 60px -18px var(--c-line-r28-24-18-0-5); }
+    .ctx-pop[hidden] { display: none; }
+    .ctx-pop .rail-section { margin: 0; }
+    .ctx-pop .m-only { display: block; }
 
     .panel-toggle {
       width: 30px;
@@ -281,62 +295,14 @@
     .panel-toggle:hover { background: var(--c-bg-efeee7); color: var(--c-text-181715); border-color: var(--c-line-r31-29-25-0-2); }
     .panel-toggle:active { transform: translateY(1px) scale(0.98); }
     .panel-toggle svg { width: 16px; height: 16px; display: block; }
+    .panel-toggle[hidden] { display: none; }
 
-    .rail-header,
     .detail-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
       margin-bottom: 10px;
-    }
-
-    .rail-icon-label {
-      width: 30px;
-      height: 30px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--c-text-777167);
-    }
-
-    .rail-icon-label svg { width: 18px; height: 18px; display: block; }
-
-    .app-shell.nav-collapsed .side-menu {
-      padding: 8px;
-      overflow: hidden;
-    }
-
-    .app-shell.nav-collapsed .side-menu .rail-section,
-    .app-shell.nav-collapsed .side-menu .rail-icon-label { display: none; }
-
-    /* Blur + fade of panel contents when a side panel closes/opens (driven by togglePanel). */
-    .side-menu .rail-section, .side-menu .rail-icon-label,
-    .detail-panel .detail-header-title, .detail-panel .detail-empty, .detail-panel .detail-content {
-      transition: opacity 0.17s ease, filter 0.17s ease;
-    }
-    .side-menu.panel-fading-out .rail-section, .side-menu.panel-fading-out .rail-icon-label,
-    .detail-panel.panel-fading-out .detail-header-title, .detail-panel.panel-fading-out .detail-empty, .detail-panel.panel-fading-out .detail-content {
-      opacity: 0; filter: blur(6px);
-    }
-    .side-menu.panel-fading-in .rail-section, .side-menu.panel-fading-in .rail-icon-label,
-    .detail-panel.panel-fading-in .detail-header-title, .detail-panel.panel-fading-in .detail-empty, .detail-panel.panel-fading-in .detail-content {
-      animation: panel-blur-in 0.36s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-    }
-    @keyframes panel-blur-in { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: blur(0); } }
-    /* While the column widens: contents invisible and skipped by layout, so nothing re-wraps per frame. */
-    .side-menu.panel-opening .rail-section, .side-menu.panel-opening .rail-icon-label,
-    .detail-panel.panel-opening .detail-header-title, .detail-panel.panel-opening .detail-empty, .detail-panel.panel-opening .detail-content {
-      opacity: 0; content-visibility: hidden; transition: none;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .side-menu .rail-section, .side-menu .rail-icon-label,
-      .detail-panel .detail-header-title, .detail-panel .detail-empty, .detail-panel .detail-content { transition: none; animation: none !important; }
-    }
-
-    .app-shell.nav-collapsed .side-menu .rail-header {
-      justify-content: center;
-      margin-bottom: 0;
     }
 
     .content-panel {
@@ -347,13 +313,6 @@
 
     .rail-section { margin-bottom: 18px; }
     .rail-section:last-child { margin-bottom: 0; }
-    .side-menu.search-mode .workspace-section,
-    .side-menu.search-mode .folders-section,
-    .side-menu.search-mode .cache-section,
-    .side-menu.saved-mode .workspace-section,
-    .side-menu.saved-mode .history-section,
-    .side-menu.saved-mode .cache-section { display: none; }
-
     .rail-label,
     .folder-rail .rail-label {
       font-size: 11px;
@@ -1183,46 +1142,36 @@
     .modal-actions .btn-cancel:hover { background: var(--c-bg-e8e8e6); }
 
     /* ── Right-side card focus ── */
-    .detail-panel {
-      position: sticky;
-      top: 84px;
-      border-radius: 20px;
-      padding: 14px;
-      max-height: calc(100dvh - 104px);
-      overflow: auto;
-      transition: padding 0.22s ease;
+    @media (min-width: 761px) {
+      .detail-panel { position: fixed; top: 64px; right: 0; bottom: 0; z-index: 90; width: min(380px, 100vw); overflow: auto; overscroll-behavior: contain; padding: 0 16px 20px; border-width: 0 0 0 1px; background: var(--c-bg-fffefa); box-shadow: -24px 0 50px -30px var(--c-line-r28-24-18-0-5); backdrop-filter: none; -webkit-backdrop-filter: none; transform: translateX(105%); visibility: hidden; transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0.24s; }
+      .detail-panel.open { transform: none; visibility: visible; }
+      .app-shell.focus-docked .detail-panel { box-shadow: none; }
+      .detail-panel.maybe-view:not(.stacked) { display: flex; flex-direction: column; overflow: hidden; }
+      .detail-panel.maybe-view:not(.stacked) .focus-card-pane { display: none; }
+      .detail-panel.maybe-view:not(.stacked) .mb-pane { display: flex; flex: 1; }
+      .detail-panel.maybe-view:not(.stacked) .mb-head { cursor: default; }
+      .detail-panel.maybe-view:not(.stacked) .mb-grip { display: none; }
     }
+    @media (min-width: 761px) and (prefers-reduced-motion: reduce) { .detail-panel { transition: none; } }
+    @media (max-width: 1099px) { #focus-pin { display: none; } }
 
-    .detail-header {
-      margin-bottom: 8px;
-    }
-
-    .detail-header-title {
-      font-size: 11px;
-      font-weight: 750;
-      letter-spacing: 0.075em;
-      text-transform: uppercase;
-      color: var(--c-text-9e9b92);
-    }
-
-    .app-shell.detail-collapsed .detail-panel {
-      padding: 8px;
-      overflow: hidden;
-    }
-
-    .app-shell.detail-collapsed .detail-header {
-      justify-content: center;
-      margin-bottom: 0;
-    }
-
-    .app-shell.detail-collapsed .detail-header-title,
-    .app-shell.detail-collapsed .detail-empty,
-    .app-shell.detail-collapsed .detail-content { display: none; }
+    .detail-header { position: sticky; top: 0; z-index: 3; gap: 2px; margin: 0 -8px 8px 0; padding: 10px 0 8px; background: var(--c-bg-fffefa); }
+    .detail-header-title { flex: 1; font-size: 14px; font-weight: 700; color: var(--c-text-181715); }
+    .focus-tabs { flex: 1; display: flex; gap: 2px; min-width: 0; }
+    .focus-tabs[hidden], .detail-header-title[hidden] { display: none; }
+    .focus-tabs button { padding: 7px 10px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: 13px; font-weight: 650; color: var(--c-text-777167); cursor: pointer; white-space: nowrap; }
+    .focus-tabs button:hover:not(:disabled) { background: var(--c-bg-efeee7); color: var(--c-text-181715); }
+    .focus-tabs button[aria-pressed="true"] { background: var(--c-bg-e5efff); color: var(--c-text-1f6feb); }
+    .focus-tabs button:disabled { opacity: 0.45; cursor: default; }
+    .detail-header .panel-toggle { flex: none; width: 32px; height: 32px; border-color: transparent; background: none; }
+    .detail-header .panel-toggle:hover:not(:disabled) { background: var(--c-bg-efeee7); }
+    .detail-header .panel-toggle:disabled { opacity: 0.35; cursor: default; }
+    .detail-header .panel-toggle[aria-pressed="true"] { background: var(--c-bg-e5efff); color: var(--c-text-1f6feb); }
 
     .detail-panel.empty .detail-content { display: none; }
     /* Card + maybeboard stacked: fixed-height panel, each part scrolls on its own. */
     .mb-pane, .focus-split { display: none; }
-    .detail-panel.stacked { display: flex; flex-direction: column; height: calc(100dvh - 104px); overflow: hidden; }
+    .detail-panel.stacked { display: flex; flex-direction: column; overflow: hidden; }
     .detail-panel.stacked .detail-header { flex: none; order: 0; }
     .detail-panel.stacked .focus-card-pane { order: 1; flex: var(--card-flex, 0.58) 1 0; min-height: 0; overflow: auto; border-radius: 12px; transition: background .15s, box-shadow .15s; scrollbar-width: thin; }
     .detail-panel.stacked .focus-split { order: 2; display: grid; place-items: center; flex: none; height: 14px; cursor: row-resize; touch-action: none; border-radius: 6px; }
@@ -1853,7 +1802,9 @@
     .card-skeleton { aspect-ratio: 488 / 680; border-radius: 12px; background: linear-gradient(100deg, var(--c-bg-ece8de) 30%, var(--c-bg-f5f2ea) 50%, var(--c-bg-ece8de) 70%); background-size: 300% 100%; animation: sk-shimmer 1.4s linear infinite; }
     @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
     @media (prefers-reduced-motion: reduce) { .card-skeleton { animation: none; } }
-    .dp-maybe { display: none; }
+    .dp-maybe { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1.5px dashed var(--c-line-c8c3b8); background: var(--c-bg-fffefa); color: var(--c-text-b45309); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .dp-maybe b { font-variant-numeric: tabular-nums; }
+    .dp-maybe:hover { border-color: currentColor; }
     .da2-trim-suggest { margin-top: 10px; }
     .da2-trim-suggest .da2-trim-list-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .da2-cut-all { margin-left: auto; border: 0; border-radius: 8px; padding: 6px 11px; background: #1F6FEB; color: #fff; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
@@ -2139,6 +2090,10 @@
     .da2-building b { color: var(--c-text-57524a); font-weight: 700; }
     .da2-wc { margin-top: auto; padding-top: 14px; }
     .da2-wc::before { content: ""; display: block; height: 1px; margin-bottom: 12px; background: var(--c-bg-r31-29-25-0-08); }
+    .da2-plan { margin-bottom: 8px; }
+    .da2-plan summary { cursor: pointer; }
+    .da2-plan > div { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--c-text-777167); overflow-wrap: anywhere; }
+    @media (max-width: 760px) { .da2-plan summary { padding: 8px 0; } }
     .da2-wc-line { font-size: 12.5px; font-weight: 650; color: var(--c-text-57524a); }
     .da2-wc-sub { margin-top: 10px; font-size: 11.5px; color: var(--c-text-78726a); display: flex; align-items: center; gap: 7px; }
 
@@ -2509,49 +2464,10 @@
       backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
     }
 
-    @media (max-width: 1100px) {
-      .app-shell {
-        grid-template-columns: 220px minmax(0, 1fr);
-      }
-
-      .app-shell.nav-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
-      .app-shell.detail-collapsed { grid-template-columns: 220px minmax(0, 1fr); }
-      .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
-
-      .detail-panel {
-        grid-column: 2;
-        position: static;
-        max-height: none;
-      }
-
-      .app-shell.detail-collapsed .detail-panel {
-        display: none;
-      }
-    }
-
     @media (max-width: 860px) {
       main { width: min(100% - 24px, 720px); }
       header { grid-template-columns: 1fr auto; height: auto; gap: 10px; padding: 12px 16px; }
       .nav-pills { grid-column: 1 / -1; grid-row: 2; }
-      .app-shell { grid-template-columns: 1fr; }
-      .app-shell.nav-collapsed,
-      .app-shell.detail-collapsed,
-      .app-shell.nav-collapsed.detail-collapsed { grid-template-columns: 1fr; }
-      .side-menu {
-        position: static;
-        max-height: none;
-      }
-      .app-shell.nav-collapsed .side-menu {
-        min-height: 46px;
-      }
-      .app-shell.detail-collapsed .detail-panel {
-        display: block;
-        min-height: 46px;
-      }
-      .detail-panel { grid-column: auto; }
-      .folder-rail { flex-direction: row; flex-wrap: wrap; }
-      .folder-rail .rail-label, .folder-rail .rail-divider { display: none; }
-      .folder-btn, .folder-add { width: auto; }
     }
 
     /* ── Responsive ── */
@@ -2576,11 +2492,6 @@
     /* ── Collection tab ─────────────────────────────── */
     .collection-section { display: none; }
     .collection-section.visible { display: block; }
-    .side-menu:not(.collection-mode) .binders-section { display: none; }
-    .side-menu.collection-mode .workspace-section,
-    .side-menu.collection-mode .folders-section,
-    .side-menu.collection-mode .history-section,
-    .side-menu.collection-mode .cache-section { display: none; }
     .collection-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 8px; }
     .collection-stats { flex: 1 1 auto; font-size: 13px; color: var(--c-text-504b42); }
     .collection-stats .collection-notice { display: block; color: var(--c-text-9a5b13); margin-top: 2px; }
@@ -2628,6 +2539,18 @@
     #gameplan-count.over { color: var(--c-text-b3261e); font-weight: 700; }
     /* ════ Phone layout (≤ 760px). Desktop is untouched: everything here is phone-only. ════ */
     .m-tabbar, .m-ctx-row, .m-scrim, .m-sheet, .m-only { display: none; }
+    /* The page title is the binder picker on the desktop Collection tab. */
+    @media (min-width: 761px) {
+      .app-shell.collection .m-ctx-row { display: flex; margin-bottom: 14px; }
+      .m-ctx { display: inline-flex; align-items: center; gap: 10px; max-width: min(560px, 100%); min-height: 46px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--c-line-r31-29-25-0-12); background: var(--c-bg-fffefa); font: inherit; font-size: 17px; font-weight: 750; letter-spacing: -0.01em; color: var(--c-text-181715); cursor: pointer; text-align: left; }
+      .m-ctx:hover { border-color: var(--c-line-r31-29-25-0-24); }
+      .m-ctx svg { display: block; width: 19px; height: 19px; color: var(--c-text-1f6feb); }
+      .m-ctx-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .m-ctx-count { font-size: 13px; font-weight: 600; color: var(--c-text-777167); font-variant-numeric: tabular-nums; }
+      .m-ctx-count:empty { display: none; }
+      .m-ctx-caret { color: var(--c-text-1f6feb); font-size: 13px; }
+      .m-ctx-add, #collection-binder { display: none; }
+    }
     @media (max-width: 760px) { .m-sheet .m-only { display: block; } }
     @media (max-width: 760px) {
       body { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
@@ -2675,7 +2598,18 @@
       .cmdk-scrim { padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
       .card-tools .icon-btn { min-width: 36px; min-height: 36px; }
       .content-panel { padding: 12px; border-radius: 18px; }
-      #nav-collapse-btn, #detail-collapse-btn { display: none; }
+      /* The deck rail becomes a row of deck pictures above the cards. */
+      .app-shell, .app-shell.decks { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+      .app-shell.focus-docked { padding-right: 0; }
+      .app-shell.decks .side-menu { position: static; max-height: none; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+      .app-shell.decks .m-ctx-row { display: none; }
+      .deck-rail { flex-direction: row; align-items: flex-start; gap: 2px; }
+      .dr-list { flex-direction: row; align-items: flex-start; flex: 1; width: auto; min-width: 0; overflow: auto hidden; overscroll-behavior-x: contain; padding: 0; gap: 2px; }
+      .dr-btn, .dr-btn:hover { width: 64px; height: auto; padding: 5px 2px; align-content: start; gap: 5px; background: none; }
+      .dr-add .dr-tile, .dr-all .dr-tile, .dr-art { width: 48px; height: 48px; border-radius: 14px; }
+      .dr-all .dr-tile { display: grid; place-items: center; background: var(--c-bg-efeee7); }
+      .dr-name { display: block; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--c-text-57524a); }
+      .dr-btn.active .dr-name { color: var(--c-text-1f6feb); }
 
       /* Bottom tab bar: same glass as the header and deck bar. */
       .m-tabbar { display: grid; position: fixed; left: 0; right: 0; bottom: 0; z-index: 400; grid-template-columns: repeat(3, 1fr);
@@ -2702,7 +2636,6 @@
       .m-scrim.on { opacity: 1; pointer-events: auto; }
 
       /* Side panel and card focus become bottom sheets. */
-      .side-menu { display: none !important; }
       .m-sheet, .detail-panel {
         position: fixed !important; left: 0; right: 0; bottom: 0; top: auto !important; z-index: 460;
         max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
@@ -2771,8 +2704,6 @@
       .deck-progress .dp-id small { display: none; }
       .deck-progress .dp-bar { min-width: 50px; }
       .dp-steps { display: none; }
-      .dp-maybe { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1.5px dashed var(--c-line-c8c3b8); background: var(--c-bg-fffefa); color: var(--c-text-b45309); font: inherit; font-size: 12px; font-weight: 700; }
-      .dp-maybe b { font-variant-numeric: tabular-nums; }
       #saved-grid .card-item { touch-action: pan-y; }
       .card-item.swiping { transition: none !important; }
       .card-item.swipe-back { transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) !important; }
@@ -2819,6 +2750,8 @@
   </nav>
   <div class="m-scrim" id="m-scrim"></div>
   <div class="m-sheet" id="m-sheet" role="dialog" aria-label="Choose"></div>
+  <div class="ctx-pop" id="ctx-pop" role="dialog" aria-label="Choose" hidden></div>
+  <style id="focus-mark"></style>
   <div class="cmdk-scrim" id="cmdk" hidden>
     <div class="cmdk" role="dialog" aria-modal="true" aria-label="Command palette">
       <input id="cmdk-input" type="text" placeholder="Jump to a deck, find a card, run an action…" autocomplete="off" spellcheck="false" aria-controls="cmdk-list">
@@ -2869,16 +2802,15 @@
     <div class="gf-sheet" id="gf-sheet" hidden><span class="gf-grab"></span><div id="gf-sheet-card"></div><div class="gf-sheet-acts"><button class="gf-btn ghost" type="button" id="gf-sheet-close">Keep in hand</button><button class="gf-btn" type="button" id="gf-sheet-play">Play</button></div></div>
   </div>
   <div class="mb-float" id="mb-float" hidden role="dialog" aria-label="Maybeboard window">
-    <div class="mb-float-h" id="mb-float-h"><span>Maybeboard</span><button class="mb-icon" type="button" id="mb-dock" title="Dock in the Focus panel" aria-label="Dock the maybeboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button></div>
+    <div class="mb-float-h" id="mb-float-h"><span>Maybeboard</span><button class="mb-icon" type="button" id="mb-dock" title="Dock in the side panel" aria-label="Dock the maybeboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg></button></div>
     <div class="mb-float-body" id="mb-float-body"></div>
   </div>
   <main>
     <div class="app-shell" id="app-shell">
-      <aside class="side-menu search-mode" id="side-menu" aria-label="Spellbook navigation">
-        <div class="rail-header">
-          <span class="rail-icon-label" id="rail-icon" title="Recents" aria-label="Recents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg></span>
-          <button class="panel-toggle" id="nav-collapse-btn" title="Collapse recents" aria-label="Collapse recents" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
-        </div>
+      <aside class="side-menu" id="side-menu">
+        <nav class="deck-rail" id="deck-rail" aria-label="Decks"></nav>
+        <!-- Lists shown in a popover (desktop) or a sheet (phone); they live here in between. -->
+        <div class="panel-store">
         <div class="rail-section workspace-section">
           <div class="rail-label">Workspace</div>
           <button class="rail-tab active" data-tab="search">
@@ -2909,6 +2841,7 @@
         <div class="rail-section cache-section">
           <div class="rail-label">Cached results</div>
           <div class="cache-list" id="cache-list"></div>
+        </div>
         </div>
       </aside>
 
@@ -3093,8 +3026,15 @@
 
       <aside class="detail-panel empty" id="detail-panel" aria-label="Card details">
         <div class="detail-header">
-          <span class="detail-header-title">Focus</span>
-          <button class="panel-toggle" id="detail-collapse-btn" title="Collapse focus" aria-label="Collapse focus" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          <span class="detail-header-title" id="focus-title">Card</span>
+          <div class="focus-tabs" id="focus-tabs" role="group" aria-label="Show" hidden>
+            <button type="button" data-focus-view="card" aria-pressed="true">Card</button>
+            <button type="button" data-focus-view="maybe" aria-pressed="false">Maybeboard <span id="focus-mb-count"></span></button>
+          </div>
+          <button class="panel-toggle" type="button" id="focus-prev" title="Previous card (←)" aria-label="Previous card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+          <button class="panel-toggle" type="button" id="focus-next" title="Next card (→)" aria-label="Next card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+          <button class="panel-toggle" type="button" id="focus-pin" title="Keep open beside the cards" aria-label="Keep open beside the cards" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/></svg></button>
+          <button class="panel-toggle" type="button" id="focus-close" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <div class="focus-card-pane" id="focus-card-pane">
         <div class="detail-empty">
@@ -3367,7 +3307,6 @@
     const detailEdhrecBtn = $("#detail-edhrec-btn");
     const typeFilterEl = $("#type-filter");
     const savedTypeFilterEl = $("#saved-type-filter");
-    const sideMenu = $("#side-menu");
     const folderRail = $("#folder-rail");
     const historyList = $("#history-list");
     const cacheList = $("#cache-list");
@@ -3379,8 +3318,6 @@
     const popAddForm = $("#pop-add-form");
     const popAddInput = $("#pop-add-input");
     const cardContextMenu = $("#card-context-menu");
-    const navCollapseBtn = $("#nav-collapse-btn");
-    const detailCollapseBtn = $("#detail-collapse-btn");
     const ICON_RECENTS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>`;
     const ICON_WAND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4M19 14v4M10 2v2M7 8H3M21 16h-4M11 3H9"/></svg>`;
     const ICON_LIST_PLUS = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/></svg>`;
@@ -3388,25 +3325,10 @@
     const ICON_ADD_UPLOAD = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>`;
     const ICON_ADD_BINDER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6M9 13h6"/></svg>`;
     const ICON_FOLDER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`;
-    const ICON_CHEVRON_LEFT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
-    // The rail header icon reflects the active tab: recents (clock) for Search, folder for Saved.
-    function railModeIcon() { return state.activeTab === "saved" || state.activeTab === "collection" ? ICON_FOLDER : ICON_RECENTS; }
-    function navPanelLabel() { return state.activeTab === "saved" ? "decks" : "recents"; }
-    function updateNavCollapseButton() {
-      const collapsed = appShell.classList.contains("nav-collapsed");
-      const action = collapsed ? "Expand" : "Collapse";
-      navCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
-      navCollapseBtn.title = `${action} ${navPanelLabel()}`;
-      navCollapseBtn.setAttribute("aria-label", navCollapseBtn.title);
-      navCollapseBtn.innerHTML = collapsed ? railModeIcon() : ICON_CHEVRON_LEFT;
-    }
-    function updateRailIcon() {
-      const saved = state.activeTab === "saved";
-      const label = saved ? "Decks" : "Recents";
-      const railIcon = $("#rail-icon");
-      if (railIcon) { railIcon.innerHTML = railModeIcon(); railIcon.title = label; railIcon.setAttribute("aria-label", label); }
-      updateNavCollapseButton();
-    }
+    const ICON_LIST = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>`;
+    // Scryfall CDN paths the server's image cache accepts (see cachedImg). Up here because the
+    // deck rail draws commander art during start-up.
+    const SCRYFALL_IMG_RE = /^https:\/\/cards\.scryfall\.io\/((small|normal|large|art_crop|border_crop)\/(front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.(jpg|png))(\?.*)?$/;
     const ICON_SORT_ASC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-6 6"/><path d="m12 5 6 6"/><path d="M12 5v14"/></svg>`;
     const ICON_SORT_DESC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-6-6"/><path d="m12 19 6-6"/><path d="M12 5v14"/></svg>`;
 
@@ -3465,9 +3387,8 @@
       state.activeTab = tab;
       document.querySelectorAll("[data-tab]").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(`[data-tab="${tab}"]`).forEach((b) => b.classList.add("active"));
-      sideMenu.classList.remove("search-mode", "saved-mode", "collection-mode");
-      sideMenu.classList.add(tab === "saved" ? "saved-mode" : tab === "collection" ? "collection-mode" : "search-mode");
-      updateRailIcon();
+      appShell.classList.toggle("decks", tab === "saved");
+      appShell.classList.toggle("collection", tab === "collection");
       if (typeof closeSwapsView === "function") closeSwapsView();
       $("#search-content").classList.toggle("hidden", tab !== "search");
       $("#saved-section").classList.toggle("visible", tab === "saved");
@@ -3636,55 +3557,6 @@
       if (!btn) return;
       runHistorySearch(btn.dataset.query || "", btn.dataset.ci || "", btn.dataset.forceAi === "true");
     });
-
-    // Side panels blur + fade their contents: closing fades out first, then collapses (the
-    // contents become display:none, which can't animate); opening expands, then blurs in.
-    const PANEL_FADE_MS = 170;
-    const PANEL_WIDEN_MS = 230; // matches the .app-shell grid-template-columns transition (0.22s)
-    const reduceMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    function togglePanel(panel, cls, onDone) {
-      if (panel._panelAnim) return; // ignore clicks mid-animation
-      const closing = !appShell.classList.contains(cls);
-      if (reduceMotion()) { appShell.classList.toggle(cls); onDone(); return; }
-      if (closing) {
-        panel._panelAnim = true;
-        panel.classList.add("panel-fading-out");
-        setTimeout(() => {
-          appShell.classList.add(cls);
-          panel.classList.remove("panel-fading-out");
-          panel._panelAnim = false;
-          onDone();
-        }, PANEL_FADE_MS);
-      } else {
-        // Widen first with the contents hidden and skipped by layout (no text re-wrapping
-        // every frame), then blur them in once the column has reached its full width.
-        panel._panelAnim = true;
-        panel.classList.remove("panel-fading-in");
-        panel.classList.add("panel-opening");
-        appShell.classList.remove(cls);
-        onDone();
-        setTimeout(() => {
-          panel.classList.remove("panel-opening");
-          panel.classList.add("panel-fading-in");
-          panel._panelAnim = false;
-          setTimeout(() => panel.classList.remove("panel-fading-in"), 380);
-        }, PANEL_WIDEN_MS);
-      }
-    }
-
-    navCollapseBtn.addEventListener("click", () => {
-      togglePanel($(".side-menu"), "nav-collapsed", updateNavCollapseButton);
-    });
-
-    detailCollapseBtn.addEventListener("click", () => togglePanel($(".detail-panel"), "detail-collapsed", () => {
-      const collapsed = appShell.classList.contains("detail-collapsed");
-      detailCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
-      detailCollapseBtn.title = collapsed ? "Expand focus" : "Collapse focus";
-      detailCollapseBtn.setAttribute("aria-label", detailCollapseBtn.title);
-      detailCollapseBtn.innerHTML = collapsed
-        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`
-        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
-    }));
 
     // ── Cache the AI's /api/translate response (skips Claude + web search on repeat asks) ──
     const TRANSLATE_CACHE_KEY = "translate_cache_v1";
@@ -4973,6 +4845,7 @@
         el.querySelector(".detail-btn").addEventListener("click", (e) => { e.stopPropagation(); showDetail(card); });
         el.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, select")) showDetail(card); });
         el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCardContextMenu(card, e.clientX, e.clientY, { deckActions: false }); });
+        el.dataset.cardId = card.id;
         resultsEl.appendChild(el);
       });
       scheduleTiltInit(resultsEl);
@@ -5307,12 +5180,6 @@
       const syms = (cost || "").split("//")[0].match(/\{[^}]+\}/g) || [];
       return `<span class="mc">${syms.map((s) => { const v = s.slice(1, -1).toUpperCase(); const k = /^[WUBRG]$/.test(v) ? v : (/^\d+$|^X$/.test(v) ? "N" : "H"); return `<i class="mc-${k}">${esc(v.replace("/", ""))}</i>`; }).join("")}</span>`;
     }
-    // Is the list visible somewhere, so the grid can drop its Maybeboard section?
-    function maybeListShown() {
-      if (!mbUi) return false;
-      if (isPhoneNow()) return true; // the deck bar's Maybe chip opens it as a sheet
-      return mbUi.popped || !appShell.classList.contains("detail-collapsed");
-    }
     function maybeCards(deck) { return deck ? getFolderCards(deck.id).filter((c) => isMaybe(deck.id, c.id)) : []; }
     function renderMaybeList() {
       if (!mbUi) return;
@@ -5322,6 +5189,7 @@
       if (!list) return;
       const cards = maybeCards(deck);
       $("#mb-count").textContent = cards.length;
+      $("#focus-mb-count").textContent = cards.length;
       const total = cards.reduce((n, c) => n + (parseFloat(c.prices?.eur || c.prices?.usd || 0) || 0) * cardQty(deck.id, c.id), 0);
       $("#mb-total").textContent = cards.length ? `€${total.toFixed(2)}` : "";
       if (!cards.length) {
@@ -5338,14 +5206,77 @@
           <span class="mb-acts"><button type="button" data-mb-act="back" title="Back to the deck" aria-label="Move ${escAttr(c.name)} back to the deck">↑</button><button type="button" data-mb-act="remove" title="Remove from the deck" aria-label="Remove ${escAttr(c.name)} from the deck">✕</button></span>
         </div>`).join("")}</div>`).join("");
     }
-    // Lay out the Focus panel: card only, or card + maybeboard stacked in the chosen order and split.
+    // ── Card details: a slide-over on desktop (a bottom sheet on phone) ──
+    // It shows the card or, on Decks, the maybeboard. Pinned, it sits beside the cards and
+    // stacks both in the chosen order and split. var: start-up renders run before this line.
+    var focusUi = { open: false, view: "card", pinned: (() => { try { return localStorage.getItem("focus_pinned") === "1"; } catch { return false; } })(), tile: null, event: null, drag: null };
+    const focusWide = window.matchMedia("(min-width: 1100px)");
+    function openFocus(view) {
+      focusUi.open = true;
+      focusUi.view = view;
+      updateFocusStack();
+    }
+    function closeFocus() {
+      const panel = $("#detail-panel");
+      const hadFocus = panel.contains(document.activeElement);
+      focusUi.open = false;
+      focusUi.view = "card";
+      state.detailCard = null;
+      panel.classList.add("empty");
+      updateFocusStack();
+      if (hadFocus) focusTile()?.querySelector(".detail-btn")?.focus({ preventScroll: true });
+    }
+    // Moving to another deck or tab closes an unpinned panel: its card belongs to the old view.
+    function leaveFocus() { if (focusUi?.open && !(focusUi.pinned && focusWide.matches)) closeFocus(); }
+    // The grid tile of the card on show (grids re-render, so fall back to its id).
+    function focusTile() {
+      const t = focusUi.tile;
+      if (!t || t.el.isConnected) return t?.el || null;
+      const el = [...(document.getElementById(t.grid)?.querySelectorAll(".card-item") || [])].find((x) => x.dataset.cardId === t.id);
+      if (el) t.el = el;
+      return el || null;
+    }
+    function focusNeighbour(dir) {
+      let n = focusTile();
+      do { n = dir > 0 ? n?.nextElementSibling : n?.previousElementSibling; } while (n && !n.matches(".card-item"));
+      return n || null;
+    }
+    function stepFocus(dir) {
+      const n = focusNeighbour(dir);
+      if (!n) return;
+      n.querySelector(".detail-btn")?.click();
+      n.scrollIntoView({ block: "nearest" });
+    }
     function updateFocusStack() {
       const panel = $("#detail-panel");
-      if (!panel || !mbUi) return;
+      if (!panel || !mbUi || !focusUi) return;
       const deck = activeDeck();
       const onDecks = state.activeTab === "saved" && Boolean(deck);
-      const stacked = onDecks && !isPhoneNow() && !mbUi.popped && !appShell.classList.contains("detail-collapsed");
+      const hasList = onDecks && !mbUi.popped;
+      const desktop = !isPhoneNow();
+      const canDock = desktop && focusUi.pinned && focusWide.matches;
+      if (focusUi.view === "maybe" && !hasList) { focusUi.view = "card"; if (!state.detailCard && !canDock) focusUi.open = false; }
+      const docked = canDock && focusUi.open && !focusUi.drag;
+      const stacked = docked && hasList;
+      panel.classList.toggle("open", focusUi.open);
+      panel.inert = desktop && !focusUi.open;
+      appShell.classList.toggle("focus-docked", docked);
       panel.classList.toggle("stacked", stacked);
+      panel.classList.toggle("maybe-view", focusUi.view === "maybe");
+      const tabs = hasList && !stacked;
+      $("#focus-tabs").hidden = !tabs;
+      $("#focus-title").hidden = tabs;
+      document.querySelectorAll("[data-focus-view]").forEach((b) => {
+        b.setAttribute("aria-pressed", String(b.dataset.focusView === focusUi.view));
+        b.disabled = b.dataset.focusView === "card" && !state.detailCard;
+      });
+      $("#focus-pin").setAttribute("aria-pressed", String(focusUi.pinned));
+      const cardOn = Boolean(state.detailCard) && (stacked || focusUi.view === "card");
+      $("#focus-prev").hidden = $("#focus-next").hidden = !cardOn;
+      $("#focus-prev").disabled = !focusNeighbour(-1);
+      $("#focus-next").disabled = !focusNeighbour(1);
+      // A rule rather than a class, so the outline survives the grid re-rendering.
+      $("#focus-mark").textContent = desktop && focusUi.open && cardOn ? `.card-item[data-card-id="${CSS.escape(state.detailCard.id)}"] { outline: 3px solid #1F6FEB; outline-offset: 2px; }` : "";
       panel.classList.toggle("mb-first", mbUi.order === "maybe");
       const cardShare = mbUi.order === "card" ? mbUi.split : 1 - mbUi.split;
       panel.style.setProperty("--card-flex", String(cardShare));
@@ -5362,7 +5293,7 @@
         float.style.top = Math.max(8, Math.min(innerHeight - 60, mbUi.y ?? 120)) + "px";
       }
       $("#mb-pop").hidden = mbUi.popped;
-      $("#mb-swap").hidden = mbUi.popped;
+      $("#mb-swap").hidden = !stacked;
     }
     function maybeMove(card, toMaybe, { toast = true } = {}) {
       const deck = activeDeck();
@@ -5455,10 +5386,7 @@
       };
       if (isRealDeck && mainVisible.length) addDivider(`Main deck · ${qtySum(mainVisible)}`);
       mainVisible.forEach((card) => renderCardTile(card, deck, commanderId, false));
-      if (maybeVisible.length && !maybeListShown()) {
-        addDivider(`Maybeboard · ${qtySum(maybeVisible)}`);
-        maybeVisible.forEach((card) => renderCardTile(card, deck, commanderId, true));
-      }
+      // Maybeboard cards live in their own list (the Maybe button), not in the grid.
       scheduleTiltInit(savedGrid);
       renderMaybeList();
     }
@@ -5762,7 +5690,7 @@
     const WUBRG = ["W", "U", "B", "R", "G"];
     const COLOR_FULL = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green" };
     const STATUS_COLOR = { ok: "#16A34A", low: "#D97706", high: "#DC2626" };
-    const BRACKET_NAMES = { 1: "Exhibition", 2: "Core", 3: "Upgraded", 4: "Optimized", 5: "cEDH" };
+    const BRACKET_NAMES = { 1: "Exhibition", 2: "Battlecruiser", 3: "Clash", 4: "High-Power", 5: "Unlimited" };
     const GRADE_SCALE = [[0.92, "A"], [0.85, "A−"], [0.78, "B+"], [0.70, "B"], [0.62, "B−"], [0.54, "C+"], [0.45, "C"], [0.32, "C−"], [0, "D"]];
     // WUBRG-ordered color-combo names (guilds / shards / wedges / nephilim / 5c).
     const COLOR_COMBO_NAMES = {
@@ -5904,7 +5832,7 @@
       const isLand = tl.includes("land");
       const isInstant = tl.includes("instant") || /\bflash\b|cast .* as though .* flash|activate only as an instant/.test(ot);
       const isActivatedAnswer = !tl.includes("sorcery") && /\}[^\n]*:\s*(destroy|exile|return|counter)/.test(ot);
-      const removal = /destroy target|exile target|return target .*to (its|their) owner|put target .* on (the top|bottom) of|deals? \d+ damage to (target|any target)|fights? target|target creature gets -|counter target activated|counter target triggered|counter target spell/.test(ot);
+      const removal = /destroy target|exile target|return target .*to (its|their) owner|put target .* on (the top|bottom) of|deals? \d+ damage to (target|any target)|fights? target|target creature gets -/.test(ot); // counterspells are interaction, as in rolesFromProfile
       const massRemoval = /(?:destroy|exile|return) all (creatures|nonland permanents|artifacts|enchantments)|(?:destroy|exile) each (creature|nonland permanent)|deals? \d+ damage to each (other )?creature|deals? damage equal to .* to each (other )?creature|all creatures get -|each player sacrifices (all|two|three|\d+)|sacrifice all/.test(ot);
       const friendlyMassEffect = /(exile|return|phase out) (each|all|any number of) creatures? you control/.test(ot);
       const setupDependent = /\bsacrifice\b|\btoken\b|combat damage|\battacks?\b|\bdies\b|whenever (another |a )?creature|if .* died|each player draws|exile.*graveyard/.test(ot);
@@ -5962,14 +5890,14 @@
     // Only cards that actively END the game in your favor. "can't lose the game"
     // (Platinum Angel, Cloudsteel Kirin) is protection/stall, and "you lose the game"
     // is a drawback (Demonic Pact) — neither is a win condition. Union of the text match
-    // (narrow — only literal "win/lose the game" phrasing) and any profiled card tagged
+    // (isWinconText: win/lose the game, scaling drains, big team pumps) and any profiled card tagged
     // wincon (broader — the AI judges by function, e.g. infinite-damage or mill-out combos).
     function detectWinCons(cards, profiles = null) {
       const names = [];
       cards.forEach((c) => {
         if (isBasicLand(c)) return;
         const profile = profiles ? profiles[cardOracleId(c)] : null;
-        const textMatch = /you win the game|wins the game|each opponent loses the game|target player loses the game/.test(getOracleText(c).toLowerCase());
+        const textMatch = isWinconText(getOracleText(c));
         if (textMatch || isWincon(profile)) names.push(c.name);
       });
       return [...new Set(names)];
@@ -5994,7 +5922,7 @@
       }
       return { score: 1, status: "ok", pass: true, severity: "ok" };
     }
-    function computeGrade(counts, sources, s, profile = DECK_STYLE_PROFILES.default) {
+    function computeGrade(counts, sources, s, profile = DECK_STYLE_PROFILES.default, extra = {}) {
       const items = [];
       const add = ({ group, key, label, value, lo, hi, weight, valueLabel, note }) => {
         const result = scoreCheck(value, lo, hi);
@@ -6021,8 +5949,9 @@
       Object.keys(targets).forEach((k) => {
         const [lo, hi] = targets[k];
         const group = ["ramp", "draw", "removal", "interaction"].includes(k) ? "Core roles" : "Support roles";
-        add({ group, key: k, label: AI_LABEL[k], value: counts[k] || 0, lo, hi, weight: weights[k] || 0.6 });
+        add({ group, key: k, label: AI_LABEL[k], value: counts[k] || 0, lo, hi, weight: roleGradeWeight(k, weights) });
       });
+      planChecks({ ...extra, curve: s.curve, mvMax: profile.mvTarget[1] }).forEach(add);
       const totalWeight = items.reduce((sum, item) => sum + item.weight, 0) || 1;
       const rawPct = items.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight;
       const critical = items.filter((item) => item.severity === "critical" && item.weight >= 0.7).length;
@@ -6142,6 +6071,145 @@
       return { attention, onTarget };
     }
 
+    // ── Game plan, win conditions and curve shape ───────────────────────
+    // What the deck is built around, read from the commander's rules text and the identity
+    // tags, then matched against each card. `en` cards make the plan happen, `pay` cards
+    // reward it; a card can be both. Mechanics come from the AI card profiles when present.
+    // See docs/commander-deck-heuristics.md for where the targets come from.
+    const PLAN_THEMES = [
+      { key: "graveyard", label: "Graveyard", tags: ["Graveyard", "Reanimator", "Dredge"], cmd: /(from|in|into) your graveyard|\bmills?\b/,
+        en: /\bmills?\b|surveil|discard (a|two|three|your)\b|into your graveyard|entomb/, pay: /(from|in) your graveyard|\b(dredge|flashback|escape|unearth|disturb|delve|encore|embalm)\b/, enMech: ["self-mill"], payMech: ["reanimation", "recursion"] },
+      { key: "sacrifice", label: "Sacrifice", tags: ["Aristocrats", "Sacrifice"], cmd: /sacrifice (a|an|another|x|two|three|one or more)\b|whenever [^.]*\bdies\b/,
+        en: /sacrifice (a|an|another|x|two|three|any number of) [^.]*(creature|permanent|token)|create [^.]*creature tokens?/, pay: /whenever [^.]*\bdies\b|whenever you sacrifice|creatures? (that )?died/, enMech: ["sacrifice-outlet"], payMech: ["death-trigger"] },
+      { key: "tokens", label: "Tokens", tags: ["Tokens", "Saprolings", "Typal: Saproling"], cmd: /create [^.]*creature tokens?|tokens you control/,
+        en: /create [^.]*creature tokens?|populate/, pay: /(creatures|tokens) you control (get|gain|have)|for each (creature|token) you control|number of creatures you control|twice that many [^.]*tokens|whenever [^.]*(creatures?|tokens?) [^.]*enters?/, enMech: [], payMech: ["anthem"] },
+      { key: "artifacts", label: "Artifacts", tags: ["Artifacts", "Affinity", "Treasure", "Vehicles", "Eggs"], cmd: /\bartifacts?\b|treasure/,
+        enType: /artifact/, en: /create [^.]*(treasure|clue|food|blood|artifact)[^.]*tokens?/, pay: /artifacts? (spells? )?you (control|cast)|whenever [^.]*(artifact|treasure)|affinity for artifacts|sacrifice an artifact|for each (artifact|treasure)|twice that many/, enMech: [], payMech: ["artifact-matters"] },
+      { key: "enchantments", label: "Enchantments", tags: ["Enchantments"], cmd: /\benchantments?\b/,
+        enType: /enchantment/, en: null, pay: /enchantments? (spells? )?you (control|cast)|whenever [^.]*enchantment|constellation|for each enchantment|enchantment spells?/, enMech: [], payMech: ["enchantment-matters"] },
+      { key: "spells", label: "Spellslinger", tags: ["Spellslinger", "Storm", "Burn", "Delver"], cmd: /instant (or|and|and\/or) sorcery|instants? and sorcer|noncreature spell/,
+        enType: /instant|sorcery/, en: null, pay: /instant (or|and|and\/or) sorcery|instants? and sorcer|noncreature spell|whenever you cast (a|an|your)\b|\b(magecraft|prowess|storm)\b/, enMech: [], payMech: ["spellslinger"] },
+      { key: "multispell", label: "Casting two spells a turn", tags: [], cmd: /second spell|two or more spells/,
+        enCheap: 2, en: /spells? you cast [^.]*costs? [^.]*less/, pay: /second spell|two or more spells|whenever you cast (a|an|your|another)\b/, enMech: ["cost-reduction"], payMech: [] },
+      { key: "lands", label: "Lands", tags: ["Landfall", "Lands Matter"], cmd: /landfall|whenever a land|additional land|land cards?|lands? you control/,
+        en: /additional lands?|land cards?[^.]*onto the battlefield|search your library for [^.]*\b(land|forest|plains|island|swamp|mountain)\b|play lands? (cards )?from/, pay: /landfall|whenever (a|one or more) lands?|lands you control|for each land/, enMech: [], payMech: ["landfall"] },
+      { key: "lifegain", label: "Life gain", tags: ["Life Gain"], cmd: /whenever you gain life|you gained|you gain [^.]*life/,
+        en: /gains? [^.]*\blife\b|lifelink/, pay: /whenever you gain life|you('d| would)? gain(ed)? [^.]*life[^.]*(instead|this turn)|life total/, enMech: ["lifegain"], payMech: [] },
+      { key: "counters", label: "+1/+1 counters", tags: ["+1/+1 Counters", "Modified", "Modular"], cmd: /\+1\/\+1 counters?|proliferate/,
+        en: /\+1\/\+1 counters?|proliferate/, pay: /(with|has|have|had) [^.]*counters? on|(that many|twice that many|additional)[^.]*counters?|whenever [^.]*counters? [^.]*put|for each [^.]*counter|double the number/, enMech: ["plus-one-counters"], payMech: [] },
+      { key: "etb", label: "Enters effects", tags: ["Blink / Flicker", "ETB", "Clones"], cmd: /exile [^.]*(you control|another)[^]*return|whenever [^.]*(creature|permanent)s?[^.]* enters?/,
+        en: /exile [^.]*(you control|another)[^]*return (it|that card|them|those cards)/, pay: /\bwhen (?!a |another )[^.]* enters\b|enters?[^.]*triggers? an additional time|whenever [^.]*(creature|permanent)s? [^.]*enters?/, enMech: ["flicker", "copy"], payMech: ["etb-value", "trigger-doubling"] },
+      { key: "gear", label: "Voltron", tags: ["Voltron", "Equipment", "Auras"], cmd: /\bequip(ped|ment)?\b|\bauras?\b/,
+        enType: /equipment|aura\b/, en: /target creature gets? \+|double strike|can't be blocked/, pay: /equipment|\bauras?\b|equipped|enchanted creature|additional combat|combat damage to/, enMech: ["evasion", "combat-trick"], payMech: [] },
+      { key: "combat", label: "Combat", tags: ["Combat Damage", "Aggro", "Extra Combats", "Infect", "Goad", "Power Matters"], cmd: /combat damage to|whenever [^.]*attacks?\b|additional combat/,
+        en: /(creatures? you control|target creature|equipped creature|it|they) [^.]*(can't be blocked|flying|menace|trample|haste|double strike)|\bgoad/, pay: /combat damage to|whenever [^.]*attacks?\b|additional combat|\bpower\b[^.]*(or greater|equal)/, enMech: ["evasion"], payMech: [] },
+      { key: "wheels", label: "Discard and wheels", tags: ["Wheels", "Discard"], cmd: /(player|opponent)s? [^.]*discards?|whenever [^.]*discards?/,
+        en: /(player|opponent)s? [^.]*discards?|draws? seven/, pay: /whenever [^.]*(discards?|draws? (a|their|your))|cards? in (their|that player's) hand|discarded/, enMech: [], payMech: [] },
+    ];
+    const KINDRED_TAGS = ["Kindred"];
+    const PLAN_TARGET = { cards: 24, payoffs: 6 }; // 24 from the template; payoffs at 1 per 3 enablers
+    const CHEAP_PLAYS_MIN = 16;    // MV 2 or less: about a quarter of a typical deck's spells
+    const EXPENSIVE_CARDS_MAX = 9; // MV 6+: typical is ~6; scaled by the archetype's average-MV ceiling
+    const PLAN_MIN_SUPPORT = 12;   // fewer matches than this and we can't tell what the plan is
+
+    // Rules text without reminder text, so "(…except by artifact creatures)" isn't an artifact theme.
+    function planText(card) { return getOracleText(card || {}).toLowerCase().replace(/\([^)]*\)/g, ""); }
+
+    function subtypesOf(card) {
+      const tl = card.type_line || "";
+      return tl.split(" // ").flatMap((f) => (/creature|kindred|tribal/i.test(f) ? (f.split("—")[1] || "").trim().split(/\s+/) : [])).filter(Boolean);
+    }
+    // The creature type the deck is built on: the commander (or a typal tag) has to point at
+    // it, and at least 10 other cards have to have it.
+    function kindredType(cards, qtyOf, commander, tags) {
+      const n = new Map();
+      cards.forEach((c) => { if (c !== commander) new Set(subtypesOf(c)).forEach((t) => n.set(t, (n.get(t) || 0) + qtyOf(c))); });
+      const text = planText(commander);
+      const tagged = (tags || []).filter((t) => /^Typal: /.test(t)).map((t) => t.slice(7).toLowerCase());
+      const anyKindred = (tags || []).some((t) => KINDRED_TAGS.includes(t));
+      return [...n].filter(([t, k]) => k >= 10 && (anyKindred || tagged.includes(t.toLowerCase()) || subtypeRe(t).test(text)))
+        .sort((a, b) => b[1] - a[1]).map(([t]) => t)[0] || null;
+    }
+    function subtypeRe(type) {
+      const t = type.toLowerCase().replace(/[^a-z'-]/g, "");
+      const stem = t.endsWith("f") ? `${t.slice(0, -1)}(f|ves)` : t.endsWith("y") ? `${t.slice(0, -1)}(y|ies)` : `${t}(s|es)?`;
+      return new RegExp(`\\b${stem}\\b`);
+    }
+    // { themes: [label], cards, enablers: [name], payoffs: [name] } for the deck's plan, or
+    // null when neither the commander nor the tags point at one that enough cards support. At most the
+    // two best-supported themes count: a deck that does a bit of everything has no plan.
+    // Lands and the commander are left out, so it also shows what is left without the commander.
+    function deckPlan({ cards, commander = null, tags = [], qtyOf = () => 1, profileOf = () => null }) {
+      const cmdText = planText(commander);
+      const pool = cards.filter((c) => c !== commander && c.id !== commander?.id && !/\bland\b/i.test((c.type_line || "").split(" // ")[0]))
+        .map((c) => ({ name: c.name, q: qtyOf(c), cmc: Number(c.cmc || 0), tl: (c.type_line || "").toLowerCase(), ot: planText(c), mech: profileOf(c)?.mechanics || [] }));
+      const themes = PLAN_THEMES.filter((t) => t.tags.some((x) => tags.includes(x)) || (cmdText && t.cmd.test(cmdText))).map((t) => {
+        const has = (c, list) => list.some((m) => c.mech.includes(m));
+        const en = new Set(), pay = new Set();
+        pool.forEach((c) => {
+          if ((t.en && t.en.test(c.ot)) || (t.enType && t.enType.test(c.tl)) || (t.enCheap != null && c.cmc <= t.enCheap) || has(c, t.enMech)) en.add(c);
+          if (t.pay.test(c.ot) || has(c, t.payMech)) pay.add(c);
+        });
+        return { label: t.label, en, pay };
+      });
+      const kin = kindredType(cards, qtyOf, commander, tags);
+      if (kin) {
+        const re = subtypeRe(kin);
+        const isKin = (c) => re.test(c.tl);
+        themes.push({
+          label: `${kin} typal`, en: new Set(pool.filter(isKin)),
+          pay: new Set(pool.filter((c) => re.test(c.ot.replaceAll(c.name.toLowerCase(), "")) || /chosen type|choose a creature type|creature type of your choice/.test(c.ot))),
+        });
+      }
+      const qty = (set) => [...set].reduce((n, c) => n + c.q, 0);
+      const size = (t) => qty(new Set([...t.en, ...t.pay]));
+      const top = themes.sort((a, b) => size(b) - size(a)).filter((t, i) => size(t) >= (i ? 8 : PLAN_MIN_SUPPORT)).slice(0, 2);
+      if (!top.length || size(top[0]) < PLAN_MIN_SUPPORT) return null;
+      const en = new Set(top.flatMap((t) => [...t.en])), pay = new Set(top.flatMap((t) => [...t.pay]));
+      return {
+        themes: top.map((t) => t.label), cards: qty(new Set([...en, ...pay])), payoffCount: qty(pay),
+        enablers: [...en].filter((c) => !pay.has(c)).map((c) => c.name), payoffs: [...pay].map((c) => c.name),
+      };
+    }
+
+    // Cards that end the game in your favour by their rules text: "you win the game", drains
+    // and burn that scale, and team pumps of +3/+3 or more (or +X/+X).
+    function isWinconText(oracle) {
+      const t = String(oracle || "").toLowerCase();
+      return /you win the game|wins the game|each opponent loses the game|target player loses the game/.test(t)
+        || /each opponent loses (x life|life equal|half)|each opponent loses \d+ life for each/.test(t)
+        || /repeat the following process x times/.test(t)
+        || /deals? (x damage|damage equal to [^.]*) to each opponent/.test(t)
+        || /creatures you control (get|gain)[^.]*\+(x\/\+x|[3-9]\/\+[3-9])/.test(t);
+    }
+
+    // Instant-speed answers already earn credit as removal, so as their own check they only
+    // weigh half: it asks how fast your answers are, not how many you have.
+    const SAME_CARD_WEIGHT = { interaction: 0.5 };
+    function roleGradeWeight(role, weights) { return (weights[role] || 0.6) * (SAME_CARD_WEIGHT[role] || 1); }
+
+    // The plan, finisher and curve-shape checks, as arguments for computeGrade's add().
+    // Kept under the weight where a miss counts as critical: they read rules text, so they can
+    // miss a card. No recognised plan means no plan check rather than a failing one, and the caller
+    // passes wincons only when AI card profiles back them up.
+    function planChecks({ plan = null, wincons = null, curve = null, tags = [], mvMax = 3.5 }) {
+      const out = [];
+      if (plan) {
+        const name = plan.themes.join(" + ");
+        out.push({ group: "Plan", key: "plan", label: "Plan cards", value: plan.cards, lo: PLAN_TARGET.cards, hi: null, weight: 0.65, note: `Cards that serve ${name}, without the commander` });
+        out.push({ group: "Plan", key: "payoffs", label: "Plan payoffs", value: plan.payoffCount, lo: PLAN_TARGET.payoffs, hi: null, weight: 0.4, note: `Cards that reward ${name} even when the commander is gone` });
+      }
+      if (wincons) {
+        const few = ["Voltron", "Infect", "Combo", "cEDH"].some((t) => tags.includes(t)); // the plan itself is the kill
+        out.push({ group: "Plan", key: "wincons", label: "Win conditions", value: wincons.length, lo: few ? 1 : 3, hi: null, weight: 0.5, note: "Cards that turn a good board into a win" });
+      }
+      if (curve) {
+        out.push({ group: "Core", key: "cheap", label: "Cheap plays (0–2 mana)", value: curve[0] + curve[1] + curve[2], lo: CHEAP_PLAYS_MIN, hi: null, weight: 0.4, note: "Something to do on the first turns" });
+        out.push({ group: "Core", key: "expensive", label: "Expensive cards (6+ mana)", value: curve[6] + curve[7], lo: 0, hi: Math.round((EXPENSIVE_CARDS_MAX * mvMax) / 3.5), weight: 0.4, note: "Too many leave you with a hand you can't cast" });
+      }
+      return out;
+    }
+
     // ── Opening-hand odds (hypergeometric) ──────────────────────────────
     // Exact hypergeometric via log-factorials, so C(99, k)-scale terms never overflow.
     function logFactorial(n) {
@@ -6164,18 +6232,19 @@
       return Math.min(1, Math.max(0, p));
     }
     // Opening-hand odds for a library of size N with K_L lands and K_R ramp pieces (both
-    // quantity-weighted, commander excluded), on the play. commanderMv, when given, is the
+    // quantity-weighted, commander excluded). In multiplayer nobody skips the first draw, so
+    // you have seen 7 + t cards on turn t. commanderMv, when given, is the
     // commander's mana value — commanderOnCurve is an approximation that pools lands + ramp
     // into one "mana source" count, since a ramp piece isn't literally a land.
     function openingHandOdds({ N, lands, ramp, commanderMv }) {
       const out = {
         landsIn7: hypergeomAtLeast(N, lands, 7, 3),
         keepableLands: Math.max(0, hypergeomAtLeast(N, lands, 7, 2) - hypergeomAtLeast(N, lands, 7, 6)),
-        rampByT2: hypergeomAtLeast(N, ramp, 8, 1), // opening 7 + the turn-2 draw on the play
+        rampByT2: hypergeomAtLeast(N, ramp, 9, 1), // opening 7 + the draws on turns 1 and 2
       };
       const mv = Math.round(commanderMv); // a fractional mv (average of split costs etc.) doesn't map to a turn
       if (mv >= 1) {
-        const seenBy = 7 + (mv - 1);
+        const seenBy = 7 + mv;
         out.commanderOnCurve = hypergeomAtLeast(N, lands + ramp, seenBy, mv);
       }
       return out;
@@ -6246,7 +6315,7 @@
       return N > 99 ? Math.round((count * 99) / N) : count;
     }
     // ── Turns 1–5 simulator (Monte Carlo) ─────────────────────────────
-    // Plays the first `turns` turns of `trials` random games on the play: one land per turn
+    // Plays the first `turns` turns of `trials` random multiplayer games (you draw on turn 1 too): one land per turn
     // when the hand has one, then casts ramp greedily (cheapest first); every ramp piece
     // (rock, dork, land-fetch spell) adds one mana from the next turn.
     // `library` items: { land: bool, ramp: bool, cmc: number }.
@@ -6278,7 +6347,7 @@
         let entering = null; // a tapped land played this turn — usable from the next
         const perTurn = []; // { mana, sources } after each turn's land drop
         for (let turn = 1; turn <= turns; turn++) {
-          if (turn > 1 && next < deck.length) hand.push(deck[next++]);
+          if (next < deck.length) hand.push(deck[next++]);
           ramp += pendingRamp; pendingRamp = 0;
           if (entering) { ready.push(entering); entering = null; }
           // Prefer an untapped land when there's a choice.
@@ -6393,19 +6462,60 @@
       BG: ["Golgari Signet", "Talisman of Resilience"], RG: ["Gruul Signet", "Talisman of Impulse"],
     };
     // Land cycles in priority order (Scryfall `is:` names). Triomes only matter at 3+ colors.
+    // ── Commander brackets (Wizards, December 14, 2026 update) ─────────
+    // The official "Permanent Fast Mana" category of the Game Changers list. Scryfall has the
+    // list but not its categories, so these names are kept here; check them when Wizards
+    // updates the list (2027: March 8, June 21, October 4, December 13).
+    const FAST_MANA_GCS = new Set(["ancient tomb", "chrome mox", "gaea's cradle", "gemstone caverns", "grim monolith", "lion's eye diamond", "mana vault", "mishra's workshop", "mox amber", "mox diamond", "mox opal", "serra's sanctum"]);
+    const isFastManaGc = (name) => FAST_MANA_GCS.has(String(name || "").split(" // ")[0].trim().toLowerCase());
+    // Most Game Changers (and fast-mana ones among them), and extra-turn cards, per bracket.
+    const BRACKET_LIMITS = {
+      1: { gc: 0, fast: 0, turns: 1 },
+      2: { gc: 0, fast: 0, turns: 1 },
+      3: { gc: 3, fast: 0, turns: 1 },
+      4: { gc: 6, fast: 3, turns: Infinity },
+      5: { gc: Infinity, fast: Infinity, turns: Infinity },
+    };
+    // Cards that give you extra turns; "that player takes an extra turn" (Emrakul, the
+    // Promised End) hands one to an opponent.
+    const isExtraTurnText = (text) => /(?<!that player )\btakes? (?:an|two|three|x|that many) extra turns?\b/i.test(String(text || ""));
+    // The lowest bracket (2–5) whose limits the deck fits. Bracket 1 is about theme, and
+    // two-card combos aren't checked, so the real bracket can be higher.
+    function estimateBracket({ gcNames = [], extraTurns = 0, massLandDenial = false }) {
+      const gc = gcNames.length;
+      const fast = gcNames.filter(isFastManaGc).length;
+      const fits = (b) => gc <= BRACKET_LIMITS[b].gc && fast <= BRACKET_LIMITS[b].fast && extraTurns <= BRACKET_LIMITS[b].turns;
+      const bracket = massLandDenial ? 5 : [2, 3, 4].find(fits) || 5;
+      return { bracket, gc, fast };
+    }
+    // How many more Game Changers / fast mana / extra-turn cards fit without raising the bracket.
+    function bracketRoom(bracket, { gcNames = [], extraTurns = 0 } = {}) {
+      const lim = BRACKET_LIMITS[bracket] || BRACKET_LIMITS[2];
+      return {
+        gc: Math.max(0, lim.gc - gcNames.length),
+        fast: Math.max(0, lim.fast - gcNames.filter(isFastManaGc).length),
+        turns: Math.max(0, lim.turns - extraTurns),
+      };
+    }
     const STAPLE_LAND_CYCLES = ["tricycleland", "shockland", "pathway", "checkland", "bondland", "painland", "fastland", "slowland"];
     // Picks the staples a deck is missing, in priority order. `landsByCycle` maps a cycle to
     // the names Scryfall returned for this color identity; `edhrec` is the commander's card
     // list; `pipWeight` orders color pairs by how much the deck uses them. Game Changers are
-    // skipped once `gcAllowance` runs out (0 for bracket 1–2 decks).
-    function pickStaples({ colors = [], inDeck = new Set(), edhrec = [], landsByCycle = {}, gameChangers = new Set(), gcAllowance = 0, pipWeight = {}, maxRocks = 4, maxLands = 10, maxEdhrec = 6 }) {
+    // skipped once `gcAllowance` runs out (0 for bracket 1–2 decks); fast-mana ones also
+    // need `fastAllowance`.
+    function pickStaples({ colors = [], inDeck = new Set(), edhrec = [], landsByCycle = {}, gameChangers = new Set(), gcAllowance = 0, fastAllowance = 0, pipWeight = {}, maxRocks = 4, maxLands = 10, maxEdhrec = 6 }) {
       const picked = [];
       const seen = new Set(inDeck);
-      let gcLeft = gcAllowance;
+      let gcLeft = gcAllowance, fastLeft = fastAllowance;
       const take = (name) => {
         const key = name.toLowerCase();
         if (seen.has(key)) return false;
-        if (gameChangers.has(key)) { if (gcLeft <= 0) return false; gcLeft--; }
+        if (gameChangers.has(key)) {
+          const fast = isFastManaGc(name);
+          if (gcLeft <= 0 || (fast && fastLeft <= 0)) return false;
+          gcLeft--;
+          if (fast) fastLeft--;
+        }
         seen.add(key);
         picked.push(name);
         return true;
@@ -6441,16 +6551,17 @@
     // first. A card is taken once across all steps. Owned cards cost nothing (and, with
     // ownedFirst, rank first); a card over the per-card cap or the remaining total budget
     // is skipped and the next one (a "spare") takes its place. Game Changers are allowed
-    // only while `gcAllowance` lasts. A card with no known price (eur null) is only taken
+    // only while `gcAllowance` lasts (fast-mana ones also need `fastAllowance`), and
+    // extra-turn cards (`turn`) while `turnAllowance` lasts. A card with no known price (eur null) is only taken
     // when owned. The budget is paced: each step may spend its share of what's left, in
     // proportion to how many cards it still needs, so early steps can't starve the lands.
     // Returns per-step picks plus totals.
     // backfill: optional { label, pool } — after the steps, the slots non-land steps left
     // empty are filled from this pool with whatever budget remains (so a short step adds
     // other good spells instead of leaving the gap to basic lands).
-    function planAutofill({ steps, budget = Infinity, cap = Infinity, onlyOwned = false, ownedFirst = true, gcAllowance = 0, taken = new Set(), backfill = null }) {
+    function planAutofill({ steps, budget = Infinity, cap = Infinity, onlyOwned = false, ownedFirst = true, gcAllowance = 0, fastAllowance = 0, turnAllowance = Infinity, taken = new Set(), backfill = null }) {
       const used = new Set([...taken].map((n) => n.toLowerCase()));
-      let spent = 0, gcLeft = gcAllowance;
+      let spent = 0, gcLeft = gcAllowance, fastLeft = fastAllowance, turnsLeft = turnAllowance;
       let needLeft = steps.reduce((n, s) => n + s.need, 0);
       const out = steps.map((step) => {
         const stepBudget = budget === Infinity ? Infinity : (budget - spent) * (step.need / Math.max(1, needLeft));
@@ -6468,7 +6579,11 @@
           const cost = c.owned ? 0 : c.eur;
           if (!c.owned && cost > cap) continue;
           if (stepSpent + cost > stepBudget + 1e-9) continue;
-          if (c.gc) { if (gcLeft <= 0) continue; gcLeft--; }
+          const fast = c.gc && isFastManaGc(c.name);
+          if ((c.gc && gcLeft <= 0) || (fast && fastLeft <= 0) || (c.turn && turnsLeft <= 0)) continue;
+          if (c.gc) gcLeft--;
+          if (fast) fastLeft--;
+          if (c.turn) turnsLeft--;
           used.add(key);
           spent += cost;
           stepSpent += cost;
@@ -6478,7 +6593,7 @@
       });
       const gap = out.reduce((n, s, i) => n + (steps[i].land ? 0 : s.short), 0);
       if (backfill && gap > 0) {
-        const more = planAutofill({ steps: [{ key: "backfill", label: backfill.label || "Backfill", need: gap, pool: backfill.pool }], budget: budget === Infinity ? Infinity : Math.max(0, budget - spent), cap, onlyOwned, ownedFirst, gcAllowance: gcLeft, taken: used });
+        const more = planAutofill({ steps: [{ key: "backfill", label: backfill.label || "Backfill", need: gap, pool: backfill.pool }], budget: budget === Infinity ? Infinity : Math.max(0, budget - spent), cap, onlyOwned, ownedFirst, gcAllowance: gcLeft, fastAllowance: fastLeft, turnAllowance: turnsLeft, taken: used });
         if (more.added) { out.push(more.steps[0]); spent += more.spent; }
       }
       const all = out.flatMap((s) => s.picks);
@@ -6507,8 +6622,8 @@
       return out;
     }
     // [good, borderline] floors per opening-hand stat, calibrated on a 99-card library:
-    // 36 lands → 3+ lands 50%, keepable 79%; 10 ramp → ramp by T2 59%; 36 lands + 10 ramp
-    // → a 3-drop commander on curve 88%. Below the borderline floor reads as bad.
+    // 36 lands → 3+ lands 50%, keepable 79%; 10 ramp → ramp by T2 63%; 36 lands + 10 ramp
+    // → a 3-drop commander on curve 93%. Below the borderline floor reads as bad.
     const ODDS_BANDS = {
       landsIn7: [0.48, 0.35],
       keepableLands: [0.75, 0.6],
@@ -6760,17 +6875,21 @@
       await runDeckProfilePrepare(folderId, cards, sig, nonBasic, { confirm: false, missingCount: missing.length });
     }
 
-    const deckBracket = {}; // folderId -> estimated minimum bracket (2–4)
+    const deckBracket = {}; // folderId -> estimated minimum bracket (2–5)
     async function enhanceBracket(cards, folderId) {
       const gc = await loadGameChangers();
       const el = $("#da2-bracket");
       if (!el || state.activeFolder !== folderId) return; // deck switched while loading
       const hits = cards.filter((c) => gc.has(frontFaceName(c.name).toLowerCase())).map((c) => c.name);
       const mld = detectMassLandDenial(cards);
-      const bracket = (hits.length >= 4 || mld) ? 4 : (hits.length >= 1 ? 3 : 2);
+      const turns = cards.filter((c) => isExtraTurnText(getOracleText(c))).map((c) => c.name);
+      const { bracket, fast } = estimateBracket({ gcNames: hits, extraTurns: turns.length, massLandDenial: mld });
       deckBracket[folderId] = bracket; // sent with the AI review as power-level context
       el.innerHTML = bracketDialHtml(bracket);
-      el.title = `${hits.length} Game Changer${hits.length === 1 ? "" : "s"}${mld ? ", mass land denial" : ""} → minimum Bracket ${bracket} (${BRACKET_NAMES[bracket]})` + (hits.length ? `\n${hits.join(", ")}` : "");
+      const why = [`${hits.length} Game Changer${hits.length === 1 ? "" : "s"}${fast ? ` (${fast} fast mana)` : ""}`, turns.length ? `${turns.length} extra-turn card${turns.length === 1 ? "" : "s"}` : "", mld ? "mass land denial" : ""].filter(Boolean).join(", ");
+      const note = `At least Bracket ${bracket} (${BRACKET_NAMES[bracket]}): ${why}.${bracket < 4 ? " Two-card combos aren't checked; they make it Bracket 4 or higher." : ""}`;
+      el.title = note + (hits.length ? `\n${hits.join(", ")}` : "");
+      el.onclick = () => showToast(note); // phones have no hover
     }
     const comboCountCache = {}; // commander (lowercased front-face) -> { n, hasMore }
     async function enhanceCombos(commanderName, folderId) {
@@ -7119,6 +7238,13 @@
       const lead = basics ? `Suggested split of your ${basics} basics` : `Suggested basics to reach ${landTargetLo} lands`;
       return `<div class="da2-basics"><div class="da2-basics-lead" title="Split by how many mana symbols of each color your spells need.">${lead}</div><div class="da2-basics-line">${parts}</div></div>`;
     }
+    // The plan the Plan checks judged, with the cards behind the count one tap away.
+    function planLineHtml(plan) {
+      if (!plan) return `<div class="da2-wc-line">Game plan: not clear yet. Too few cards match what the commander asks for.</div>`;
+      const list = (label, names) => (names.length ? `<div><b>${label} (${names.length})</b> ${names.map(esc).join(", ")}</div>` : "");
+      return `<details class="da2-plan"><summary class="da2-wc-line">Game plan: ${esc(plan.themes.join(" + "))} · ${plan.cards} cards</summary>
+        ${list("Payoffs", plan.payoffs)}${list("Enablers", plan.enablers)}</details>`;
+    }
     function winConditionsLineHtml(wincons) {
       return wincons.length ? `Win conditions: ${wincons.slice(0, 8).map((w) => esc(w)).join(", ")}` : "Win conditions: none detected";
     }
@@ -7130,7 +7256,7 @@
     function renderAiExtras(data) {
       const v = $("#da2-verdict"); if (v && data.verdict) v.textContent = data.verdict;
       if (daCtx) {
-        const grade = applyAiGradeContext(computeGrade(daCtx.counts, daCtx.sources, daCtx.stats, daCtx.profile), data);
+        const grade = applyAiGradeContext(computeGrade(daCtx.counts, daCtx.sources, daCtx.stats, daCtx.profile, daCtx.gradeExtra), data);
         updateGradeUi(grade);
         const chipsCard = $("#da2-chips-card"); if (chipsCard) chipsCard.innerHTML = chipsCardHtml(grade.items);
         const detail = $("#da2-role-detail"); if (detail) { detail.hidden = true; detail.innerHTML = ""; delete detail.dataset.roleKey; }
@@ -7688,10 +7814,13 @@
         // Theme steps rank by synergy (theme-specific), others by how often it's played.
         score: themed ? (e.synergy || 0) * 100 + (e.inclusion || 0) * 30 : (e.inclusion || 0) * 100 + (e.synergy || 0) * 40,
         gc: card.game_changer === true || gcSet.has(frontFaceName(card.name).toLowerCase()),
+        turn: isExtraTurnText(getOracleText(card)),
       });
+      const bracket = deckBracket[folderId] || 2;
       const fit = (card) => card && card.legalities?.commander === "legal"
         && (card.color_identity || []).every((c) => colors.includes(c))
-        && !inDeck.has(frontFaceName(card.name).toLowerCase()) && card.id !== commander.id;
+        && !inDeck.has(frontFaceName(card.name).toLowerCase()) && card.id !== commander.id
+        && (bracket >= 5 || !detectMassLandDenial([card]));
       const fromList = (l) => l.cards.map((e) => [e, byName.get(e.name.toLowerCase())]).filter(([, c]) => fit(c));
       const main_ = lists.filter((l) => !l.theme);
       const nonland = main_.flatMap(fromList).filter(([, c]) => !playableAsLand(c));
@@ -7720,14 +7849,16 @@
         { key: "rest", label: "Rest · most played for this commander", target: `${needs.rest}`, need: needs.rest, pool: nonland.map(([e, c]) => cand(e, c)) },
         { key: "lands", label: "Non-basic lands", target: `${Math.round(needs.lands * nbShare)}`, need: Math.round(needs.lands * nbShare), pool: landPool, land: true },
       ].filter((st) => st.need > 0);
-      const gcInDeck = main.filter((c) => gcSet.has(frontFaceName(c.name).toLowerCase())).length;
-      const allowGc = (deckBracket[folderId] || 2) >= 3;
+      const room = bracketRoom(bracket, {
+        gcNames: main.filter((c) => gcSet.has(frontFaceName(c.name).toLowerCase())).map((c) => c.name),
+        extraTurns: main.filter((c) => isExtraTurnText(getOracleText(c))).length,
+      });
       const plan = planAutofill({
         steps,
         budget: Number(afOpts.budget) > 0 ? Number(afOpts.budget) : Infinity,
         cap: Number(afOpts.cap) > 0 ? Number(afOpts.cap) : Infinity,
         onlyOwned: afOpts.onlyOwned, ownedFirst: afOpts.ownedFirst,
-        gcAllowance: allowGc ? Math.max(0, 3 - gcInDeck) : 0,
+        gcAllowance: room.gc, fastAllowance: room.fast, turnAllowance: room.turns,
         backfill: { label: "Backfill · other good fits", pool: [...nonland.map(([e, c]) => cand(e, c)), ...lists.filter((l) => l.theme).flatMap(fromList).filter(([, c]) => !playableAsLand(c)).map(([e, c]) => cand(e, c, true))] },
       });
 
@@ -7742,14 +7873,18 @@
       const split = suggestBasicSplit(pips, basicsNeed);
       const basicCards = Object.keys(split).length ? await scryfallByNames(Object.keys(split).map((c) => BASIC_OF[c])) : new Map();
       const basics = Object.entries(split).filter(([, n]) => n > 0).map(([c, n]) => ({ color: c, qty: n, card: basicCards.get(BASIC_OF[c].toLowerCase()) })).filter((b) => b.card);
-      return { plan, basics, allowGc, colors };
+      return { plan, basics, colors };
     }
 
     function afSetupHtml() {
       const tg = (key, label, help) => `<div class="af-tg${afOpts[key] ? " on" : ""}" role="switch" tabindex="0" aria-checked="${afOpts[key]}" data-af-tg="${key}"><span class="af-sw"></span><span>${label}<small>${help}</small></span></div>`;
       const strategy = afCtx.themes.filter((t) => !/companion/i.test(t.slug)).slice(0, 14);
       const restrict = afCtx.themes.filter((t) => /companion/i.test(t.slug));
-      const allowGc = (deckBracket[afCtx.folderId] || 2) >= 3;
+      const bracketNote = {
+        3: "Bracket 3 deck: up to 3 Game Changers in total, no fast mana.",
+        4: "Bracket 4 deck: up to 6 Game Changers in total, 3 of them fast mana.",
+        5: "Bracket 5 deck: no limit on Game Changers.",
+      }[deckBracket[afCtx.folderId]] || "No Game Changers, so the deck stays bracket 2.";
       return `<div class="af">
         <div class="af-sec"><div class="da-h">Themes · from EDHREC decks for ${esc(frontFaceName(afCtx.commander.name))}</div>
           <div class="af-themes">${strategy.length ? strategy.map((t) => `<button type="button" class="af-theme${afOpts.themes.includes(t.slug) ? " on" : ""}" data-af-theme="${esc(t.slug)}">${esc(t.name)}<span>${t.count}</span></button>`).join("") : `<span class="da2-vsub">EDHREC has no themes for this commander yet.</span>`}</div>
@@ -7762,7 +7897,7 @@
         <div class="af-sec"><div class="da-h">Options</div><div class="af-toggles">
           ${tg("ownedFirst", "Use my collection first", "Cards you own count as free and are picked before others.")}
           ${tg("onlyOwned", "Only cards I own", "Fill only from your collection; slots it can't fill stay open.")}
-          <div class="da2-vsub">${allowGc ? "Bracket 3 deck: up to 3 Game Changers in total." : "No Game Changers, so the deck stays bracket 2."}</div>
+          <div class="da2-vsub">${bracketNote}</div>
         </div></div>
       </div>`;
     }
@@ -8248,7 +8383,7 @@
     }
 
     // One click: work out the missing staples and add them straight to the main deck.
-    // Bracket 1–2 decks get no Game Changers; a bracket 3 deck may fill up to 3 in total.
+    // Game Changers are only added while they fit the deck's current bracket (bracketRoom).
     async function addStaplesToDeck(deck, commander) {
       const btn = $("#da2-staples-btn");
       const folderId = deck.id;
@@ -8263,11 +8398,10 @@
           stapleLandsFor(colors),
           commander ? fetch(`/api/edhrec/commander?name=${encodeURIComponent(commander.name)}`).then((r) => (r.ok ? r.json() : { cards: [] })).catch(() => ({ cards: [] })) : { cards: [] },
         ]);
-        const gcInDeck = main.filter((c) => gc.has(frontFaceName(c.name).toLowerCase())).length;
-        const gcAllowance = (deckBracket[folderId] || 2) >= 3 ? Math.max(0, 3 - gcInDeck) : 0;
+        const room = bracketRoom(deckBracket[folderId] || 2, { gcNames: main.filter((c) => gc.has(frontFaceName(c.name).toLowerCase())).map((c) => c.name) });
         const pipWeight = {};
         colorSourceStats(main, folderId, colors).forEach((src) => { pipWeight[src.c] = src.pips; });
-        const names = pickStaples({ colors, inDeck, edhrec: edhrec.cards || [], landsByCycle, gameChangers: gc, gcAllowance, pipWeight });
+        const names = pickStaples({ colors, inDeck, edhrec: edhrec.cards || [], landsByCycle, gameChangers: gc, gcAllowance: room.gc, fastAllowance: room.fast, pipWeight });
         if (!names.length) { showToast("No staples missing — this deck already has them."); return; }
         const found = [];
         for (let i = 0; i < names.length; i += 75) {
@@ -8338,7 +8472,7 @@
           ${doubles.has(c) ? `<span>${c}${c} by T3 <b class="da2-odds da2-odds-${colorTone(r.doubleByT3[c], 0.6, 0.45)}">${pct(r.doubleByT3[c])}</b></span>` : ""}
         </div>`).join("");
       el.innerHTML = `
-        <div class="da-h">Turns 1–5 · ${r.trials.toLocaleString()} simulated games on the play</div>
+        <div class="da-h">Turns 1–5 · ${r.trials.toLocaleString()} simulated games</div>
         <div class="sim-chart" aria-label="Average mana available per turn">${bars}</div>
         <div class="sim-cap">Average mana available each turn (lands + ramp; tapped lands count from the next turn)</div>
         <div class="da2-hand-odds">
@@ -8394,14 +8528,20 @@
       const flow = cardFlowStats(roleDetails);
       const wincons = detectWinCons(cards, profiles);
 
-      const grade = applyAiGradeContext(computeGrade(counts, sources, s, profile), cached);
+      const plan = deckPlan({ cards, commander, tags: identityTags, qtyOf: (c) => cardQty(folderId, c.id), profileOf: (c) => (profiles ? profiles[cardOracleId(c)] : null) });
+      // Rules text alone misses many finishers, so win conditions are only graded once most
+      // of the deck has AI card profiles; until then they are just listed.
+      const spells = cards.filter((c) => !isLandCard(c));
+      const profiled = profiles ? spells.filter((c) => profiles[cardOracleId(c)]).length : 0;
+      const gradeExtra = { plan, wincons: profiled > spells.length / 2 ? wincons : null, tags: identityTags };
+      const grade = applyAiGradeContext(computeGrade(counts, sources, s, profile, gradeExtra), cached);
       const verdict = (cached && cached.verdict) ? cached.verdict : gapSummary(grade.items, { total: s.total });
       const subnoteText = staleReview ? "Deck changed since the last analysis — showing the previous AI read. Re-analyze to refresh." : "";
       const gradeBadgeHtml = s.total >= 90
         ? `<div class="da2-badge ${gradeTone(grade.letter)}" id="da2-grade" title="${grade.score}% weighted health score · ${grade.passed}/${grade.total} checks on target"><b>${grade.letter}</b></div>`
         : `<div class="da2-badge in-progress" title="${s.total} of 100 cards · a full grade appears at 90"><b>${100 - s.total}</b><small>to go</small></div>`;
 
-      daCtx = { folderId, sources, stats: s, profile, roleDetails, flow, counts }; // let AI review refine the grade while retaining card-level evidence
+      daCtx = { folderId, sources, stats: s, profile, roleDetails, flow, counts, gradeExtra }; // let AI review refine the grade while retaining card-level evidence
       daCurveCtx = { folderId, cards, stats: s, profile, identityTags }; // lets filter changes repaint only the mana curve
       // A review for this exact deck is still running (see reviewDeckWithAI) — the button
       // and fix-wrap must keep showing that, even though this render was triggered by
@@ -8447,6 +8587,7 @@
             <div class="da2-chips-card" id="da2-chips-card">${chipsCardHtml(grade.items)}</div>
             <div class="da2-role-detail" id="da2-role-detail" hidden></div>
             <div class="da2-wc">
+              ${planLineHtml(plan)}
               <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
               <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>
             </div>
@@ -9064,6 +9205,43 @@
       input.addEventListener("blur", () => finish(true));
     }
 
+    // A deck's picture: its commander's art, or null (the CSS placeholder shows).
+    function deckArt(deck) {
+      const card = deck.commanderId && state.savedCards.find((c) => c.id === deck.commanderId);
+      const uris = card && (card.image_uris || card.card_faces?.[0]?.image_uris);
+      return uris ? cachedImg(uris.art_crop || (uris.normal || "").replace("/normal/", "/art_crop/")) || null : null;
+    }
+    function renderDeckRail(decks) {
+      const rail = $("#deck-rail");
+      const html = `<button type="button" class="dr-btn dr-add" data-rail="new" title="New deck" aria-label="New deck"><span class="dr-tile">${ICON_ADD_PLUS}</span><span class="dr-name" aria-hidden="true">New</span></button>
+        <div class="dr-list">${decks.map((d) => {
+          const art = deckArt(d), on = d.id === state.activeFolder;
+          return `<button type="button" class="dr-btn${on ? " active" : ""}" data-rail-deck="${escAttr(d.id)}" title="${escAttr(d.name)}" aria-label="${escAttr(d.name)}"${on ? ' aria-current="true"' : ""}><span class="dr-art">${art ? `<img src="${escAttr(art)}" alt="" onerror="this.remove()">` : ""}</span><span class="dr-name" aria-hidden="true">${esc(d.name)}</span></button>`;
+        }).join("")}</div>
+        ${decks.length ? `<button type="button" class="dr-btn dr-all" data-rail="all" title="All decks: names, rename, delete" aria-label="All decks" aria-haspopup="dialog"><span class="dr-tile">${ICON_LIST}</span><span class="dr-name" aria-hidden="true">All</span></button>` : ""}`;
+      if (rail._html === html) return; // unchanged: keep the scroll position and loaded pictures
+      const old = rail.querySelector(".dr-list"), x = old?.scrollLeft || 0, y = old?.scrollTop || 0;
+      const focused = rail.contains(document.activeElement) ? document.activeElement.dataset.railDeck : null;
+      rail._html = html;
+      rail.innerHTML = html;
+      const list = rail.querySelector(".dr-list");
+      list.scrollLeft = x;
+      list.scrollTop = y;
+      if (focused) [...list.children].find((b) => b.dataset.railDeck === focused)?.focus({ preventScroll: true });
+    }
+    function selectDeck(id) {
+      if (id !== state.activeFolder) leaveFocus();
+      state.activeFolder = id;
+      renderSavedCards();
+    }
+    $("#deck-rail").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-rail], [data-rail-deck]");
+      if (!b) return;
+      if (b.dataset.rail === "new") openNewDeck();
+      else if (b.dataset.rail === "all") openPicker(b);
+      else selectDeck(b.dataset.railDeck);
+    });
+
     function renderFolderRail() {
       ensureActiveDeck();
       const items = state.folders.filter((f) => f.id !== pendingDeckDelete?.id);
@@ -9080,6 +9258,7 @@
       });
       html += `<div class="rail-divider"></div><button class="folder-add" id="folder-add-btn" type="button"><span class="add-ico">${ICON_ADD_PLUS}</span>New deck</button>`;
       folderRail.innerHTML = html;
+      renderDeckRail(items);
     }
 
     folderRail.addEventListener("click", (e) => {
@@ -9094,7 +9273,7 @@
       if (e.target.closest("#folder-add-btn")) { openNewDeck(); return; }
       if (e.target.closest(".renaming")) return;
       const btn = e.target.closest(".folder-btn");
-      if (btn) { state.activeFolder = btn.dataset.folder; renderSavedCards(); }
+      if (btn) selectDeck(btn.dataset.folder);
     });
 
     // ── Save-to-folder popover ──
@@ -9306,10 +9485,13 @@
     // Clicking empty space deselects the focused card. Interactive elements and the
     // panels that act on the focused card are exempt so acting never deselects.
     document.addEventListener("click", (e) => {
-      if (!state.detailCard) return;
-      if (e.target.closest(".card-item, .detail-panel, .save-popover, .context-menu, .modal-overlay, button, input, select, textarea, label, a, summary")) return;
+      if (!state.detailCard && !focusUi.open) return;
+      if (e === focusUi.event || !e.target.isConnected) return; // this click opened the card
+      if (e.target.closest(".card-item, .detail-panel, .mb-float, .ctx-pop, .card-lightbox, .save-popover, .context-menu, .modal-overlay, button, input, select, textarea, label, a, summary")) return;
+      if (!(focusUi.pinned && focusWide.matches)) return closeFocus();
       state.detailCard = null;
       $("#detail-panel").classList.add("empty");
+      updateFocusStack();
     });
 
     // Reflect save state everywhere after a membership change.
@@ -9345,7 +9527,6 @@
     // Scryfall card images go through the server's disk cache (/img/…, see lib/image-cache.js)
     // so every device gets them from the Unraid box after the first load. Mirrors
     // toCachedUrl on the server: only Scryfall CDN paths are rewritten.
-    const SCRYFALL_IMG_RE = /^https:\/\/cards\.scryfall\.io\/((small|normal|large|art_crop|border_crop)\/(front|back)\/[0-9a-f]\/[0-9a-f]\/[0-9a-f-]{36}\.(jpg|png))(\?.*)?$/;
     function cachedImg(url) {
       const m = SCRYFALL_IMG_RE.exec(String(url || ""));
       return m ? `/img/${m[1]}` : (url || "");
@@ -9728,6 +9909,7 @@
       el.querySelector(".detail-btn").addEventListener("click", (e) => { e.stopPropagation(); showDetail(card); });
       el.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, select")) showDetail(card); });
       el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCardContextMenu(card, e.clientX, e.clientY, { deckActions: false }); });
+      el.dataset.cardId = card.id;
       return el;
     }
 
@@ -10152,6 +10334,7 @@
       el.querySelector(".detail-btn").addEventListener("click", (e) => { e.stopPropagation(); showDetail(card); });
       el.addEventListener("click", (e) => { if (!e.target.closest("button, input, a, select")) showDetail(card); });
       el.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); openCardContextMenu(card, e.clientX, e.clientY, { deckActions: false }); });
+      el.dataset.cardId = card.id;
       return el;
     }
 
@@ -10669,7 +10852,7 @@
       $("#mb-swap").addEventListener("click", swap);
       const head = $("#mb-head");
       let hd = null;
-      head.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || mbUi.popped || e.button !== 0) return; hd = { y: e.clientY }; head.setPointerCapture(e.pointerId); pane.classList.add("lift"); });
+      head.addEventListener("pointerdown", (e) => { if (e.target.closest("button") || !panel.classList.contains("stacked") || e.button !== 0) return; hd = { y: e.clientY }; head.setPointerCapture(e.pointerId); pane.classList.add("lift"); });
       head.addEventListener("pointermove", (e) => {
         if (!hd) return;
         const r = $("#focus-card-pane").getBoundingClientRect();
@@ -10704,20 +10887,58 @@
       });
       // Pop out / dock; the window moves by its title bar and resizes from its corner.
       $("#mb-pop").addEventListener("click", () => { mbUi.popped = true; saveMbUi(); renderSavedCards(); });
-      $("#mb-dock").addEventListener("click", () => { mbUi.popped = false; saveMbUi(); renderSavedCards(); });
+      $("#mb-dock").addEventListener("click", () => { mbUi.popped = false; saveMbUi(); openFocus("maybe"); renderSavedCards(); });
       const float = $("#mb-float"), fh = $("#mb-float-h");
       let fm = null;
       fh.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; const r = float.getBoundingClientRect(); fm = { dx: e.clientX - r.left, dy: e.clientY - r.top }; fh.setPointerCapture(e.pointerId); });
       fh.addEventListener("pointermove", (e) => { if (!fm) return; mbUi.x = e.clientX - fm.dx; mbUi.y = e.clientY - fm.dy; updateFocusStack(); });
       fh.addEventListener("pointerup", () => { if (fm) { fm = null; saveMbUi(); } });
       if ("ResizeObserver" in window) new ResizeObserver(() => { if (float.hidden) return; mbUi.w = float.offsetWidth; mbUi.hgt = float.offsetHeight; saveMbUi(); }).observe(float);
-      // Collapsing / expanding the Focus panel changes where the list lives.
-      new MutationObserver(() => { if (state.activeTab === "saved") renderSavedCards(); else updateFocusStack(); }).observe(appShell, { attributes: true, attributeFilter: ["class"] });
+      // Header: card / maybeboard, previous / next, pin, close.
+      document.querySelectorAll("[data-focus-view]").forEach((b) => b.addEventListener("click", () => openFocus(b.dataset.focusView)));
+      $("#focus-prev").addEventListener("click", () => stepFocus(-1));
+      $("#focus-next").addEventListener("click", () => stepFocus(1));
+      $("#focus-close").addEventListener("click", closeFocus);
+      $("#focus-pin").addEventListener("click", () => {
+        focusUi.pinned = !focusUi.pinned;
+        lsSet("focus_pinned", focusUi.pinned ? "1" : "0");
+        if (!focusUi.pinned && !state.detailCard) {
+          if (state.activeTab !== "saved" || mbUi.popped) return closeFocus();
+          focusUi.view = "maybe";
+        }
+        updateFocusStack();
+      });
+      // Esc closes, ←/→ step through the cards. Capture phase, so a dialog or menu on top
+      // still counts as open here and handles the key itself.
+      document.addEventListener("keydown", (e) => {
+        if (isPhoneNow() || !focusUi.open || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        if (!["Escape", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+        if (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+        if (document.querySelector(".af-scrim:not([hidden]), .modal-overlay.visible, .card-lightbox:not([hidden]), .gf:not([hidden]), .cmdk-scrim:not([hidden]), .context-menu.visible, .save-popover.visible, .ctx-pop:not([hidden])")) return;
+        if (e.key === "Escape") closeFocus();
+        else if (state.detailCard && !e.target.closest("[role='tablist']")) { e.preventDefault(); stepFocus(e.key === "ArrowRight" ? 1 : -1); }
+      }, true);
+      // Dragging a deck card brings the maybeboard in as a drop target, then puts things back.
+      document.addEventListener("dragstart", () => setTimeout(() => {
+        if (mbDrag?.from !== "deck" || mbUi.popped || isPhoneNow() || focusUi.drag) return;
+        if (focusUi.open && (panel.classList.contains("stacked") || focusUi.view === "maybe")) return;
+        focusUi.drag = { open: focusUi.open, view: focusUi.view };
+        openFocus("maybe");
+      }, 0));
+      const endDrag = () => setTimeout(() => {
+        if (!focusUi.drag) return;
+        const { open, view } = focusUi.drag;
+        Object.assign(focusUi, { drag: null, open, view });
+        updateFocusStack();
+      }, 0);
+      document.addEventListener("drop", endDrag, true); // the tile is re-rendered on drop, so dragend may never fire
+      document.addEventListener("dragend", endDrag, true);
+      focusWide.addEventListener?.("change", () => updateFocusStack());
       window.addEventListener("resize", () => updateFocusStack());
     })();
 
     // ═══ Phone layout (≤ 760px): bottom tabs, context switcher, sheets, long-press ═══
-    // Desktop is untouched: every behaviour here is gated on isPhone().
+    // Sheets and gestures are gated on isPhone(); on desktop the pickers open as a popover.
     const phoneMq = window.matchMedia("(max-width: 760px)");
     const isPhone = () => phoneMq.matches;
     const mScrim = $("#m-scrim");
@@ -10725,13 +10946,13 @@
     // On phone the relevant side-panel section (decks / binders / recents) is moved into the
     // standalone sheet while it's open, then put back, so its listeners and renderers keep working.
     let borrowed = null;
-    function borrowSection() {
+    function borrowSection(into = sidePanel) {
       returnSection();
       const sel = state.activeTab === "saved" ? ".folders-section" : state.activeTab === "collection" ? ".binders-section" : ".history-section";
       const sec = $("#side-menu " + sel);
       if (!sec) return;
       borrowed = { sec, parent: sec.parentNode, next: sec.nextSibling };
-      sidePanel.appendChild(sec);
+      into.appendChild(sec);
     }
     function returnSection() {
       if (!borrowed) return;
@@ -10791,7 +11012,64 @@
       }
       $("#m-ctx-icon").innerHTML = state.activeTab === "search" ? ICON_RECENTS : ICON_FOLDER;
     }
-    $("#m-ctx").addEventListener("click", () => { updateMobileCtx(); borrowSection(); openSheet(sidePanel); });
+    // Open this tab's list (decks, binders or recent searches) from `anchor`.
+    const ctxPop = $("#ctx-pop");
+    let popAnchor = null;
+    function openPicker(anchor, { focus = true } = {}) {
+      updateMobileCtx();
+      if (isPhone()) { borrowSection(); openSheet(sidePanel); return; }
+      if (popAnchor === anchor) { if (focus) closePicker(); return; }
+      closePicker();
+      borrowSection(ctxPop);
+      popAnchor = anchor;
+      anchor.setAttribute("aria-expanded", "true");
+      ctxPop.hidden = false;
+      const r = anchor.getBoundingClientRect(), fromRail = Boolean(anchor.closest("#deck-rail"));
+      const w = anchor.matches(".search-bar") ? r.width : 320;
+      ctxPop.style.width = w + "px";
+      ctxPop.style.maxHeight = Math.max(200, innerHeight - (fromRail ? 88 : r.bottom + 18)) + "px";
+      ctxPop.style.left = Math.max(8, Math.min(fromRail ? r.right + 12 : r.left, document.documentElement.clientWidth - w - 8)) + "px";
+      ctxPop.style.top = (fromRail ? Math.max(76, Math.min(r.top, innerHeight - ctxPop.offsetHeight - 12)) : r.bottom + 6) + "px";
+      if (focus) (ctxPop.querySelector(".folder-btn.active") || ctxPop.querySelector("button"))?.focus({ preventScroll: true });
+    }
+    function closePicker({ refocus = false } = {}) {
+      if (ctxPop.hidden) return;
+      const anchor = popAnchor;
+      ctxPop.hidden = true;
+      popAnchor = null;
+      returnSection();
+      anchor?.setAttribute("aria-expanded", "false");
+      if (refocus) (state.activeTab === "search" ? searchInput : anchor)?.focus();
+    }
+    $("#m-ctx").addEventListener("click", (e) => openPicker(e.currentTarget));
+    document.addEventListener("pointerdown", (e) => { if (!ctxPop.hidden && !ctxPop.contains(e.target) && !popAnchor?.contains(e.target)) closePicker(); });
+    ctxPop.addEventListener("click", (e) => {
+      if (e.target.closest(".folder-edit, .renaming, .history-remove, #binder-new-btn")) return; // these act inside the list
+      if (e.target.closest(".folder-btn, .history-btn, .folder-add")) { closePicker(); updateMobileCtx(); }
+    });
+    ctxPop.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); closePicker({ refocus: true }); return; }
+      if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.target.matches("input")) return;
+      e.preventDefault();
+      const l = [...ctxPop.querySelectorAll("button.folder-btn, .history-btn, .folder-add")], i = l.indexOf(e.target);
+      l[(i + (e.key === "ArrowDown" ? 1 : -1) + l.length) % l.length]?.focus();
+    });
+    window.addEventListener("resize", () => closePicker());
+    // Recent searches drop from the search field: click it, or press ↓ while it's empty.
+    const searchBarEl = searchInput.closest(".search-bar");
+    const openRecents = () => {
+      if (isPhone() || document.querySelector(".ac-list:not([hidden])") || !historyList.querySelector(".history-btn")) return;
+      openPicker(searchBarEl, { focus: false });
+    };
+    searchInput.addEventListener("click", openRecents);
+    searchInput.addEventListener("input", () => closePicker());
+    searchInput.addEventListener("keydown", (e) => {
+      if (isPhone()) return;
+      if (e.key === "ArrowDown" && (!ctxPop.hidden || !searchInput.value)) {
+        openRecents();
+        if (!ctxPop.hidden) { e.preventDefault(); ctxPop.querySelector(".history-btn")?.focus(); }
+      } else if (["Escape", "Enter", "Tab"].includes(e.key)) closePicker();
+    });
     $("#m-ctx-add").addEventListener("click", () => openNewDeck());
     // Picking a deck / binder / recent search (or an action) closes the sheet.
     sidePanel.addEventListener("click", (e) => {
@@ -10801,7 +11079,7 @@
     });
     // Keep the label current as tabs, decks and binders change.
     const _setActiveTab = setActiveTab;
-    setActiveTab = function (tab) { closeSheets(); _setActiveTab(tab); updateMobileCtx(); updateFocusStack(); if (tab === "search") renderBuildTarget(); if (isPhone()) window.scrollTo(0, 0); };
+    setActiveTab = function (tab) { closeSheets(); closePicker(); if (tab !== state.activeTab) leaveFocus(); _setActiveTab(tab); updateMobileCtx(); updateFocusStack(); if (tab === "search") renderBuildTarget(); if (isPhone()) window.scrollTo(0, 0); };
     const _renderFolderRail = renderFolderRail;
     renderFolderRail = function () { _renderFolderRail(); updateMobileCtx(); };
     const _renderBinderRail = renderBinderRail;
@@ -10813,6 +11091,18 @@
     showDetail = function (card) {
       _showDetail(card);
       const ev = window.event;
+      if (!isPhone()) {
+        const byUser = Boolean(ev) && /^(click|keydown)$/.test(ev.type);
+        if (byUser) {
+          const tile = ev.target?.closest?.(".card-item");
+          focusUi.event = ev;
+          if (tile?.dataset.cardId === card.id) focusUi.tile = { el: tile, id: card.id, grid: tile.parentElement.id };
+          else if (focusUi.tile?.id !== card.id) focusUi.tile = null;
+        }
+        // Background refreshes keep the current view; they only happen while a card is open.
+        if (byUser || !focusUi.open) openFocus("card"); else updateFocusStack();
+        if (byUser) $("#focus-card-pane").scrollTop = detailPanelEl.scrollTop = 0;
+      }
       if (isPhone() && ev && (ev.type === "click" || ev.type === "keydown" || ev.type === "touchend")) openSheet(detailPanelEl);
     };
 
@@ -10852,7 +11142,14 @@
       renderMaybeList();
       openSheet(sidePanel);
     }
-    document.addEventListener("click", (e) => { if (e.target.closest(".dp-maybe")) openMaybeSheet(); });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".dp-maybe")) return;
+      if (isPhone()) return openMaybeSheet();
+      if (focusUi.open && focusUi.view === "maybe") return closeFocus();
+      if (mbUi.popped) { mbUi.popped = false; saveMbUi(); }
+      openFocus("maybe");
+      renderMaybeList();
+    });
 
     // Swipe a deck card: left = maybeboard (or back to the deck), right = pin / unpin.
     let sw = null, swipeFired = false;
@@ -10909,11 +11206,11 @@
     // The tap that ends a swipe must not also open the card.
     document.addEventListener("click", (e) => { if (swipeFired && e.target.closest("#saved-grid")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
-    // Phone: no collapsed side panels, a shorter search placeholder; restore on desktop.
+    // Phone: a shorter search placeholder; restore on desktop.
     const desktopPlaceholder = searchInput.getAttribute("placeholder");
     function applyPhoneMode() {
       if (isPhone()) {
-        appShell.classList.remove("nav-collapsed", "detail-collapsed");
+        closePicker();
         searchInput.setAttribute("placeholder", "Search spells…");
         updateMobileCtx();
       } else {
