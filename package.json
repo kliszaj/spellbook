@@ -13,11 +13,12 @@
     "test:collection": "node scripts/check-collection.mjs && node scripts/check-collection-store.mjs && node scripts/check-collection-ui.mjs && node scripts/check-scryfall.mjs && node scripts/check-type-filters.mjs",
     "test:swaps": "node scripts/check-ai-client.mjs && node scripts/check-profiles.mjs && node scripts/check-embeddings.mjs && node scripts/check-swaps.mjs && node scripts/check-swaps-service.mjs && node scripts/check-deck-notes.mjs && node scripts/check-deck-profiles.mjs && node scripts/check-edhrec.mjs",
     "test:swaps:model": "node scripts/check-swaps-model.mjs",
+    "test:synergy": "node scripts/check-synergy.mjs && node scripts/check-synergy-precons.mjs && node scripts/check-card-tags.mjs && node scripts/check-synergy-ui.mjs",
     "test:playmat": "node scripts/check-playmat.mjs",
     "test:client": "node scripts/check-client-script.mjs",
     "test:server": "node scripts/check-server.mjs",
     "test:search": "node scripts/check-search-repair.mjs && node scripts/check-query-chips.mjs",
-    "test": "npm run test:collection && npm run test:swaps && npm run test:deck-analysis && npm run test:playmat && npm run test:client && npm run test:server && npm run test:search",
+    "test": "npm run test:collection && npm run test:swaps && npm run test:deck-analysis && npm run test:synergy && npm run test:playmat && npm run test:client && npm run test:server && npm run test:search",
     "pilot:swaps": "node scripts/pilot-swaps.mjs"
   },
   "dependencies": {

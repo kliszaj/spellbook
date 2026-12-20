@@ -178,12 +178,20 @@ The panel (`#deck-analysis`, always on from `ANALYSIS_MIN_CARDS`) is three thing
 - **The open chip's cards** (`#gc-tray`, `renderGapTray`): cuts come from `trimSuggested` /
   `trimCandidates`; adds from `gapPool` (EDHREC cards confirmed by Scryfall's `otag:`, then
   popular cards), loaded when a chip is first opened. `applyGap` cuts or adds in bulk.
-- **Details** (`#gc-details`, `DA_TABS`): Targets, Mana, Game plan, Goldfish, AI review. Every
+- **Details** (`#gc-details`, `DA_TABS`): Targets, Mana, Game plan, Synergy, Goldfish, AI review. Every
   pane is rendered and the tabs only show or hide them. `openDetails(tab)` opens one.
 
 State lives in `daOpenGap`, `daDetails` and `daPicks`, kept across re-renders and reset per deck.
 The AI review appears in one place, `aiReviewHtml`, and is cached per deck in `localStorage`
 (`deck_reviews`). Its key cards are `.da2-card-chip`s; clicking one opens the card.
+
+**Synergy** (`synergyHtml` / `ensureSynergy`, `POST /api/synergy`) shows links between cards and
+deliberately has no score. `lib/synergy.js` links a card that gives a tag to one that wants it.
+Tags come from `lib/synergy-cards.json` (tagged by hand), `lib/synergy-ai-tags.json` (tagged by
+Sonnet 5.5), then `data/card-tags.json` (the app's AI, `lib/card-tags.js`). A score against random
+decks was built and failed its fair test: 9 of 15 unseen precons with AI tags, 12 needed. Only two
+pre-2021 precons are left unused, so a new attempt needs a fresh set of test decks. Results are in
+`docs/superpowers/plans/2026-12-20-synergy-score.md`.
 
 How a review runs (`lib/deck-review.js` holds everything but the call itself, which is
 `reviewDeck` in `server.js`):

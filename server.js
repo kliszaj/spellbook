@@ -3,7 +3,7 @@ import express from "express";
 import compression from "compression";
 import { callOpenAIJsonRaw, parseJsonObject, createAiClient, priceUsd, supportsEffort } from "./lib/ai-client.js";
 import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
-import { constants as fsConstants } from "fs";
+import { constants as fsConstants, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { mergeDeckNotes, normalizeDeckNotes } from "./lib/deck-notes.js";
@@ -17,6 +17,8 @@ import { createRankingCache } from "./lib/swaps.js";
 import { capSwapsRequest, createSwapsService } from "./lib/swaps-service.js";
 import { buildReviewContext, checkReviewNames, normalizeDeckReview, reviewRequest } from "./lib/deck-review.js";
 import { createDeckProfiles } from "./lib/deck-profiles.js";
+import { createCardTags } from "./lib/card-tags.js";
+import { cardFacts, createScorer, prepareCard } from "./lib/synergy.js";
 import { createEdhrecClient, EdhrecError } from "./lib/edhrec.js";
 import { createImageCache } from "./lib/image-cache.js";
 
@@ -1218,6 +1220,10 @@ const swapsService = createSwapsService({
     .catch((err) => { embedderPromise = null; throw err; })),
 });
 const deckProfiles = createDeckProfiles({ profileStore, getAi, usageLog });
+const synergyCards = JSON.parse(readFileSync(new URL("./lib/synergy-cards.json", import.meta.url), "utf8"));
+const synergyAiTags = JSON.parse(readFileSync(new URL("./lib/synergy-ai-tags.json", import.meta.url), "utf8"));
+const cardTags = createCardTags({ shipped: [...synergyCards, ...synergyAiTags], dataDir: DATA_DIR, getAi, usageLog });
+const synergy = createScorer(synergyCards.map((c) => prepareCard(c, c)));
 
 app.get("/api/collection", async (req, res) => {
   try {
@@ -1329,6 +1335,19 @@ app.post("/api/deck-profiles/prepare", async (req, res) => {
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message || "Couldn't profile deck cards" });
+  }
+});
+
+// Which cards work together, for the Synergy tab. Only `prepare` can spend: it tags missing cards with the AI.
+app.post("/api/synergy", async (req, res) => {
+  try {
+    const cards = normalizeDeckProfileCards(req.body?.cards).filter((c) => typeof c.name === "string" && !cardFacts(c).types.includes("Land"));
+    const prepared = req.body?.prepare ? await cardTags.prepare(cards, { confirm: Boolean(req.body?.confirm) }) : null;
+    const { profiles, missing, estimate, aiAvailable, skipped } = await cardTags.lookup(cards);
+    const tagged = cards.filter((c) => profiles[oracleIdOf(c)]).map((c) => prepareCard(cardFacts(c), profiles[oracleIdOf(c)]));
+    res.json({ cards: synergy.links(tagged), missing: missing.length, skipped, aiAvailable, estimate, needsConfirmation: Boolean(prepared?.needsConfirmation) });
+  } catch (err) {
+    res.status(500).json({ error: err.message || "Couldn't work out the links" });
   }
 });
 

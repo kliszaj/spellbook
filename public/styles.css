@@ -1814,6 +1814,26 @@
     .da2-tab:focus-visible { outline: 2px solid #FF9F1C; outline-offset: 2px; border-radius: 4px; }
     .da2-pane { display: flex; flex-direction: column; gap: 12px; }
     .da2-pane[hidden] { display: none; }
+    .syn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+    .syn-grid section > .da2-vsub { margin: 2px 0 6px; }
+    .syn-card { border-bottom: 1px solid var(--c-line-e5ded2); }
+    .syn-card summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 2px; cursor: pointer; font-size: 13px; list-style: none; }
+    .syn-card summary::-webkit-details-marker { display: none; }
+    .syn-card summary:hover .syn-name { text-decoration: underline; }
+    .syn-card summary:focus-visible, .syn-open:focus-visible { outline: 2px solid #FF9F1C; outline-offset: 2px; border-radius: 4px; }
+    .syn-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+    .syn-n { flex: none; font-size: 12px; color: var(--c-text-57524a); }
+    .syn-body { padding: 0 2px 12px; font-size: 12.5px; line-height: 1.5; color: var(--c-text-57524a); }
+    .syn-body ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+    .syn-body li { display: grid; }
+    .syn-body p { margin: 0 0 8px; }
+    .syn-open { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--c-text-1f6feb); cursor: pointer; text-align: left; justify-self: start; }
+    .syn-open:hover { text-decoration: underline; }
+    @media (max-width: 760px) {
+      .syn-grid { grid-template-columns: minmax(0, 1fr); }
+      .syn-card summary { min-height: 44px; }
+      .syn-open, #syn-status .da2-chip { min-height: 40px; }
+    }
     /* ── Overview headline numbers ── */
     /* ── Simulator ── */
     .sim-chart { display: flex; align-items: flex-end; gap: 10px; height: 110px; margin-top: 4px; }

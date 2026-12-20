@@ -56,7 +56,7 @@ Under the deck's name, a row of small buttons shows only what's off target, such
   roles filled, mana value), protecting roles you're short on and cards you've pinned. Adds are
   your commander's EDHREC cards that Scryfall also tags for that job, cards you own first,
   then the most-played cards in your colours. They won't raise your bracket with Game Changers.
-- **Details** opens everything else, in five tabs:
+- **Details** opens everything else, in six tabs:
   - **Targets** — every check against its range. Press a role to list the cards behind its
     count. Targets come from [the deck heuristics](docs/commander-deck-heuristics.md), adjusted
     to the deck's identity once you've run the AI review.
@@ -64,6 +64,9 @@ Under the deck's name, a row of small buttons shows only what's off target, such
   - **Game plan** — the plan read from your commander, win conditions, combos, and the lowest
     official Commander bracket the deck fits (December 2026 rules, from the Game Changers
     list, fast mana, extra turns and mass land denial; two-card combos aren't checked).
+  - **Synergy** — which cards work with the most of your deck and why, and which have the fewest
+    links. Cards the app doesn't know yet are read by the AI once, up to 50 on their own; more than
+    that waits for your click and shows the price. Without an AI key it uses the 2,770 cards built in.
   - **Goldfish** — play the deck alone, check opening hands, and simulate turns 1–5.
   - **AI review** — optional. A verdict, swaps with reasons and the deck's identity. It works from
     the same targets as the buttons and favours cards you own. Swaps are shown as pictures; press

@@ -569,6 +569,7 @@
             <div class="da2-wc-line" id="da2-wc-line">${winConditionsLineHtml(wincons)}</div>
             <div class="da2-wc-line" id="da2-bracket">Working out the bracket…</div>
             <div class="da2-wc-sub" id="da2-combos" style="display:none"></div>`)}
+          ${pane("synergy", synergyHtml(syn))}
           ${pane("goldfish", `
             <section class="gf-entry"><p>Play the deck turn by turn against an empty table, or run 500 games.</p><button class="gf-open-btn" type="button" id="gf-open-btn">Goldfish this deck</button></section>
             <section id="da2-opening-hand" hidden></section>

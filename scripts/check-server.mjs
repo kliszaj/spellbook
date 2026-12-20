@@ -117,6 +117,20 @@ test("an invalid Playmat address is refused and nothing is saved", async () => {
   } finally { srv.stop(); }
 });
 
+test("synergy links work without an AI key: lands left out, untagged cards counted, bad input survived", async () => {
+  const srv = await startServer(await mkdtemp(join(tmpdir(), "spellbook-server-")));
+  try {
+    const shipped = JSON.parse(await readFile(new URL("../lib/synergy-cards.json", import.meta.url), "utf8"));
+    const pick = (f) => { const c = shipped.find(f); return { oracle_id: c.id, name: c.name, type_line: c.types.join(" ") }; };
+    const cards = [pick((c) => c.gives.includes("token") && !c.types.includes("Land")), pick((c) => c.wants.includes("token!") && !c.types.includes("Land")),
+      { oracle_id: "land", name: "Forest", type_line: "Basic Land — Forest" }, { oracle_id: "new", name: "Brand New", type_line: "Creature" }, null, { oracle_id: "x" }];
+    const r = await (await json(srv.base, "/api/synergy", "POST", { cards, prepare: true, confirm: true })).json();
+    assert.deepEqual([r.cards.length, r.missing, r.aiAvailable, r.needsConfirmation], [2, 1, false, false]);
+    assert.ok(r.cards[0].partners[0].text.includes("token"));
+    assert.deepEqual((await (await json(srv.base, "/api/synergy", "POST", {})).json()).cards, []);
+  } finally { srv.stop(); }
+});
+
 test("the web client script is served joined as /app.js", async () => {
   const dir = await mkdtemp(join(tmpdir(), "spellbook-server-"));
   const srv = await startServer(dir);

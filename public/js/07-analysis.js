@@ -2447,7 +2447,7 @@
     let daDetails = null;   // open Details tab, or null
     let daPicks = new Map(); // gap key -> { ids: Set, touched } of ticked cards
     let gapCtx = null;      // { deck, folderId, commander, colors, gaps, trim, items, total, swaps }
-    const DA_TABS = [["targets", "Targets"], ["mana", "Mana"], ["plan", "Game plan"], ["goldfish", "Goldfish"], ["ai", "AI review"]];
+    const DA_TABS = [["targets", "Targets"], ["mana", "Mana"], ["plan", "Game plan"], ["synergy", "Synergy"], ["goldfish", "Goldfish"], ["ai", "AI review"]];
 
     function gapChipsHtml(gaps, items) {
       const chip = (g) => `<button type="button" class="gc-chip" data-gap="${g.key}" aria-expanded="${g.kind === "mana" ? daDetails === "mana" : daOpenGap === g.key}" aria-controls="${g.kind === "mana" ? "gc-details" : "gc-tray"}">${esc(g.label)}${g.n ? ` <b>${g.kind === "cut" ? "−" : "+"}${g.n}</b>` : ""}</button>`;
@@ -2599,6 +2599,95 @@
     }
     // Show one thing at a time: an open chip, a Details tab, or neither.
     function openGap(key) { daOpenGap = key; daDetails = null; syncDeckPanel(); }
+    // @testable synergy begin
+    // Which cards work together (/api/synergy). Nothing is sent until the Synergy tab is open. Cards nobody has
+    // tagged yet are read by the AI: a few on their own, more than the server's limit only after a click.
+    let syn = null; // { sig, phase: "loading" | "tagging" | "ready", data, error, confirm, open }
+    const synCount = (n, what = "card") => `${n} ${what}${n === 1 ? "" : "s"}`;
+    function synergyLists(cards) {
+      const top = cards.filter((c) => c.count && c.extra > 0).slice(0, 8), used = new Set(top.map((c) => c.id));
+      return { top, few: cards.filter((c) => !used.has(c.id)).sort((a, b) => a.count - b.count || a.extra - b.extra).slice(0, 8) };
+    }
+    function synergyStatusHtml(st) {
+      const d = st.data, go = (label, confirm) => ` <button type="button" class="da2-chip muted cta" data-syn-go="${confirm ? "confirm" : "auto"}">${label}</button>`;
+      if (st.phase === "loading") return "Finding the links…";
+      if (st.phase === "tagging") return `Reading ${synCount(d?.missing || 0, "new card")}…`;
+      if (st.error) return `${esc(st.error)}${go("Try again", st.confirm)}`;
+      if (!d?.missing) return "";
+      const some = `${synCount(d.missing)} ${d.missing === 1 ? "isn't" : "aren't"} included yet.`;
+      if (!d.aiAvailable) return `${some} Add an AI key in Settings to include ${d.missing === 1 ? "it" : "them"}.`;
+      const price = d.estimate?.usd != null ? ` (≈ $${d.estimate.usd.toFixed(2)})` : "";
+      return `${some}${go(`${d.needsConfirmation ? "Read" : "Try"} ${d.missing === 1 ? "it" : "them"}${d.needsConfirmation ? "" : " again"}${price}`, true)}`;
+    }
+    function synergyHtml(st) {
+      if (!st) return "";
+      const status = synergyStatusHtml(st), cards = st.data?.cards || [];
+      const row = (c) => `<details class="syn-card" data-syn-id="${escAttr(c.id)}"${st.open === c.id ? " open" : ""}>
+          <summary><span class="syn-name">${esc(c.name)}</span><span class="syn-n">${c.count ? `works with ${c.count}` : "no links"}</span></summary>
+          <div class="syn-body">
+            ${c.partners.length ? `<ul>${c.partners.map((p) => `<li><button type="button" class="syn-open" data-syn-card="${escAttr(p.name)}">${esc(p.name)}</button><span>${esc(p.text)}</span></li>`).join("")}</ul>` : "<p>Nothing else in the deck is linked to this card. It may still earn its place by itself.</p>"}
+            ${c.count > c.partners.length ? `<p>And ${c.count - c.partners.length} more.</p>` : ""}
+            <button type="button" class="syn-open" data-syn-card="${escAttr(c.name)}">Show ${esc(c.name)}</button>
+          </div>
+        </details>`;
+      const list = (title, note, xs) => (xs.length ? `<section><div class="da-h">${title}</div><p class="da2-vsub">${note}</p>${xs.map(row).join("")}</section>` : "");
+      const { top, few } = synergyLists(cards);
+      return `<div class="da2-vsub" id="syn-status" role="status"${status ? "" : " hidden"}>${status}</div>
+        ${cards.length ? `<div class="syn-grid">${list("Holding it together", "These work with more of the deck than most cards would.", top)}${list("Fewest links", "Staples like removal and mana often land here, so this isn't a cut list.", few)}</div>` : st.phase === "ready" && !status ? `<p class="da2-vsub">No cards to compare yet.</p>` : ""}`;
+    }
+    function paintSynergy() {
+      const pane = $("#da2-pane-synergy");
+      if (!pane) return;
+      const a = document.activeElement, id = pane.contains(a) ? a.closest("[data-syn-id]")?.dataset.synId : null;
+      pane.innerHTML = synergyHtml(syn);
+      if (id) pane.querySelector(`[data-syn-id="${CSS.escape(id)}"] summary`)?.focus({ preventScroll: true });
+    }
+    // One request. An answer for a deck that has changed, or isn't open any more, is dropped.
+    async function askSynergy(sig, cards, { prepare, confirm = false }) {
+      const r = await postJson("/api/synergy", { cards, prepare, confirm }).catch((err) => ({ ok: false, data: { error: err.message } }));
+      if (syn?.sig !== sig) return false;
+      syn.phase = "ready";
+      syn.confirm = confirm;
+      if (r.ok) { syn.data = r.data; syn.error = null; } else syn.error = r.data?.error || "Couldn't work out the links.";
+      paintSynergy();
+      return r.ok;
+    }
+    async function tagSynergy(sig, cards, confirm) {
+      syn.phase = "tagging"; syn.error = null;
+      paintSynergy();
+      return askSynergy(sig, cards, { prepare: true, confirm });
+    }
+    async function ensureSynergy(retry = null) {
+      if (!daCurveCtx) return;
+      const { folderId, cards: all } = daCurveCtx, sig = deckProfilesSig(folderId, all), cards = nonBasicCards(all);
+      if (syn?.sig === sig && !retry) return;
+      if (syn?.sig !== sig) {
+        syn = { sig, phase: "loading", data: null, error: null, confirm: false, open: null };
+        paintSynergy();
+      } else if (syn.phase !== "ready") return;
+      if (retry && syn.data) { await tagSynergy(sig, cards, retry === "confirm"); return; }
+      syn.phase = "loading"; syn.error = null;
+      paintSynergy();
+      if (!(await askSynergy(sig, cards, { prepare: false }))) return;
+      const d = syn.data;
+      if (d.aiAvailable && d.missing > (d.skipped || 0)) await tagSynergy(sig, cards, false);
+    }
+    // @testable synergy end
+    dA.addEventListener("click", (e) => {
+      const go = e.target.closest("[data-syn-go]"), card = e.target.closest("[data-syn-card]");
+      if (go) ensureSynergy(go.dataset.synGo);
+      else if (card) openCardByName(card.dataset.synCard);
+    });
+    // "toggle" doesn't bubble, so listen in the capture phase; remembers the open card across repaints.
+    dA.addEventListener("toggle", (e) => {
+      const id = e.target.dataset?.synId;
+      if (!id || !syn) return;
+      if (e.target.open) {
+        syn.open = id;
+        dA.querySelectorAll(".syn-card[open]").forEach((d) => { if (d !== e.target) d.open = false; });
+      } else if (syn.open === id) syn.open = null;
+    }, true);
+
     function openDetails(tab) { daDetails = tab; daOpenGap = null; syncDeckPanel(); }
     function syncDeckPanel() {
       renderGapTray();
@@ -2610,6 +2699,7 @@
       box.hidden = !daDetails;
       box.querySelectorAll("[data-da-tab]").forEach((b) => { const on = b.dataset.daTab === daDetails; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
       box.querySelectorAll(".da2-pane").forEach((p) => { p.hidden = p.dataset.pane !== daDetails; });
+      if (daDetails === "synergy") ensureSynergy();
     }
     // Chips belong to the deck and its Candidates; the one-card cutter has its own list.
     function showDeckPanel() { dA.style.display = dA.innerHTML && deckSection !== "cut" ? "block" : "none"; }
